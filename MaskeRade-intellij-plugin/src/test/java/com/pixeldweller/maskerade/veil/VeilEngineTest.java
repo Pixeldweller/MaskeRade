@@ -76,6 +76,26 @@ class VeilEngineTest {
     }
 
     @Test
+    void stylizedNamesWithOneLetterPartsAreLiteral() {
+        // all upper case: QX.mVT and QX.MVT would both become LOR.BENA — not reversible, so reported
+        var upper = Term.of("QX.mVT", "LOR.BENA", TermKind.COMPANY);
+        assertTrue(upper.isLiteral());
+        var problems = TermValidator.problemsOf(upper);
+        assertEquals(1, problems.size(), problems.toString());
+        assertTrue(problems.getFirst().contains("Lor.Bena"), problems.getFirst());
+
+        var term = Term.of("QX.mVT", "Lor.Bena", TermKind.COMPANY);
+        assertTrue(TermValidator.problemsOf(term).isEmpty(), TermValidator.problemsOf(term).toString());
+        var e = VeilEngine.of(List.of(term), CommonWords.builtIn());
+        var text = "QX.mVT GmbH; package qx.mvt.core; QX.MVT_URL; NOX.mVTx";
+        var veiled = e.veil(text);
+        assertEquals("Lor.Bena GmbH; package lor.bena.core; LOR.BENA_URL; NOX.mVTx", veiled);
+        assertEquals(text, e.unveil(veiled));
+        assertTrue(Term.of("eBay", "Kaufhaus", TermKind.COMPANY).isLiteral());
+        assertFalse(Term.of("Falkenrath Logistik", "Nordwind Handel", TermKind.COMPANY).isLiteral());
+    }
+
+    @Test
     void ambiguousSpellingsAreLeftAlone() {
         assertEquals("fAlKeNrAtH", engine.veil("fAlKeNrAtH"));
     }

@@ -25,8 +25,12 @@ public final class TermValidator {
         if (!problems.isEmpty()) return problems;
         if (real.equalsIgnoreCase(placeholder)) problems.add("placeholder equals the term");
         if (t.isLiteral()) {
-            if (t.kind == TermKind.SECRET && real.length() != placeholder.length()) {
-                problems.add("a secret's dummy must have the same length (" + real.length() + ")");
+            if (t.kind == TermKind.SECRET) {
+                if (real.length() != placeholder.length()) {
+                    problems.add("a secret's dummy must have the same length (" + real.length() + ")");
+                }
+            } else {
+                caseProblem(real, placeholder).ifPresent(problems::add);
             }
             return problems;
         }
@@ -36,11 +40,50 @@ public final class TermValidator {
                 || !placeholder.matches("\\p{L}+(?:[ _.\\-]?\\p{L}+)*")) {
             problems.add("placeholder may only contain letters (and separators between words)");
         } else if (realWords.size() != placeholderWords.size()) {
-            problems.add("placeholder needs " + realWords.size() + " word(s) like the term, has " + placeholderWords.size());
+            problems.add("placeholder needs " + realWords.size() + " word(s) like the term (" + String.join(" · ", realWords)
+                    + "), has " + placeholderWords.size() + " (" + String.join(" · ", placeholderWords) + ")");
         } else if (placeholderWords.stream().anyMatch(w -> w.length() < 2)) {
             problems.add("placeholder words need at least 2 letters");
         }
         return problems;
+    }
+
+    /**
+     * Literal terms are replaced as written, in lower and in UPPER case. Two forms of the term that differ must not
+     * get the same placeholder form — {@code QX.mVT} and {@code QX.MVT} both becoming {@code LOR.BENA} could not be
+     * turned back.
+     */
+    static java.util.Optional<String> caseProblem(String real, String placeholder) {
+        String[] r = {real, real.toLowerCase(Locale.ROOT), real.toUpperCase(Locale.ROOT)};
+        String[] p = {placeholder, placeholder.toLowerCase(Locale.ROOT), placeholder.toUpperCase(Locale.ROOT)};
+        String[] names = {"as written", "lower case", "UPPER case"};
+        for (int i = 0; i < 3; i++) {
+            for (int j = i + 1; j < 3; j++) {
+                if (p[i].equals(p[j]) && !r[i].equals(r[j])) {
+                    return java.util.Optional.of("placeholder is the same " + names[i] + " and " + names[j] + " (" + p[i]
+                            + "), but the term is not (" + r[i] + " / " + r[j] + ") — one of them could not be turned back; "
+                            + "use mixed case, e.g. " + mixedCase(placeholder));
+                }
+            }
+        }
+        return java.util.Optional.empty();
+    }
+
+    /** "LOR.BENA" → "Lor.Bena": every letter run capitalized. */
+    private static String mixedCase(String s) {
+        var sb = new StringBuilder();
+        boolean start = true;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (Character.isLetter(c)) {
+                sb.append(start ? Character.toUpperCase(c) : Character.toLowerCase(c));
+                start = false;
+            } else {
+                sb.append(c);
+                start = true;
+            }
+        }
+        return sb.toString();
     }
 
     /** Problems between terms: duplicates, chains, prefixes. */

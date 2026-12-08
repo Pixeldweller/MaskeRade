@@ -51,6 +51,11 @@
                     text="Edit Veil List" description="Open the MaskeRade veil list"/>
             <action id="MaskeRade.Scan" class="com.pixeldweller.maskerade.ui.MaskeRadeActions$Scan"
                     text="Scan for Terms to Veil" description="Find names, hosts, mails and secrets worth veiling"/>
+            <action id="MaskeRade.VeilFile" class="com.pixeldweller.maskerade.ui.MaskeRadeActions$VeilFile"
+                    text="Veil File (Preview)…" description="Veil this file or the selection and preview it, ready to copy to the clipboard">
+                <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+                <add-to-group group-id="ProjectViewPopupMenu" anchor="last"/>
+            </action>
             <separator/>
             <action id="MaskeRade.CreateMirror" class="com.pixeldweller.maskerade.ui.MaskeRadeActions$CreateMirror"
                     text="Create Mirror" description="Create the pseudonymized mirror of the project"/>

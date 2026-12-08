@@ -3,7 +3,7 @@
 IntelliJ IDEA plugin that **pseudonymizes a project before an AI agent works on it** and turns the agent's changes
 **back into the real names** afterwards.
 
-> **Version:** 0.2 — targeting IntelliJ IDEA 2025.3+
+> **Version:** 0.3 — targeting IntelliJ IDEA 2025.3+
 
 The agent (Claude Code, Codex, …) never sees the real names — not in code, comments, file and package names,
 paths, build files or test data. MaskeRade works one step earlier than a proxy that replaces names in requests:
@@ -52,6 +52,15 @@ written as LF by default — what git does with `core.autocrlf=true` (Git for Wi
 expects; tick *Exact line endings* for `core.autocrlf=false`. Binary files are listed in a note at the top of the
 patch, not in it.
 
+## Veil a single file → clipboard
+
+*Veil File (Preview)…* in the editor's and the project view's context menu (and *Tools → MaskeRade*) veils one
+class / file — or only the selection, then it reads *Veil Selection (Preview)…* — with the same rules as the mirror
+and shows the result in a read-only editor: syntax highlighting, replacements highlighted, the veiled path, what was
+replaced how often. **Copy to Clipboard** copies the veiled text (the dialog stays open), *Copy Veiled Path* the
+path. Unsaved changes are included. If real terms are still found in the result, copying asks first; a collision
+(the text cannot be turned back exactly) is shown as a note.
+
 ## Veil list (Terms tab)
 
 A term is *real → placeholder*, a kind (person, company, project/codename, domain/host, mail, customer, product,
@@ -67,7 +76,10 @@ form**:
 | Word part in identifiers | `FalkenrathTourPlanner` | `NordwindTourPlanner` |
 
 Replacements happen only at identifier boundaries (camel humps, `_ - . /`, white space, digits): `Falkenrath` in
-`FalkenrathTourPlanner` yes, in `Nichtfalkenrathig` no. Mail addresses, hosts and secrets are replaced literally.
+`FalkenrathTourPlanner` yes, in `Nichtfalkenrathig` no. Mail addresses, hosts, secrets, terms with digits or symbols
+and stylized names with a one-letter word part (`QX.mVT`, `eBay`, `iPhone`) are replaced literally — as written, in
+lower and in UPPER case (`QX.mVT`, `qx.mvt`, `QX.MVT`). Their placeholder then needs mixed case (`Lor.Bena`, not
+`LOR.BENA`), otherwise two forms of the term would get the same placeholder and could not be turned back.
 
 - **Suggest Placeholder** picks made-up names per kind from built-in word lists (persons, companies, codenames,
   `*.example` hosts, `@example.org` mails, same-shape dummies for secrets), deterministically from a per-project
@@ -113,7 +125,7 @@ Deterministic and offline — no model, no network inside the plugin.
 ## UI
 
 - Tool window **MaskeRade** (right) with the tabs **Terms**, **Scanner**, **Mirror**.
-- **Tools → MaskeRade** and *Find Action*: edit veil list, scan, create mirror, open in terminal / explorer,
+- **Tools → MaskeRade** and *Find Action*: edit veil list, scan, veil file (preview), create mirror, open in terminal / explorer,
   unveil, compare folders → patch, refresh baseline, delete mirror.
 - **Settings → Tools → MaskeRade**: mirror folder, exclusion globs, size limit (files larger than N KB are left out
   of mirror, export, folder comparison and scan, and listed in the report), minimum score, exception words, copy
@@ -125,7 +137,7 @@ Deterministic and offline — no model, no network inside the plugin.
 
 ```bash
 ./gradlew --offline runIde       # sandbox IDE — open ../MaskeRade-sample there
-./gradlew --offline buildPlugin  # build/distributions/MaskeRade-0.2.zip
+./gradlew --offline buildPlugin  # build/distributions/MaskeRade-0.3.zip
 ./gradlew --offline test         # core tests (veil, scan, mirror — no IntelliJ API needed)
 ```
 

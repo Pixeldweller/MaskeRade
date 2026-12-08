@@ -40,9 +40,15 @@ public final class Term {
         return t;
     }
 
-    /** Replaced literally (mail, host, secret, or anything with digits / symbols) instead of word by word. */
+    /**
+     * Replaced literally (as written, lower and UPPER case) instead of word by word: mail, host, secret, anything
+     * with digits / symbols, and stylized names with a one-letter word part ({@code QX.mVT} → QX · m · VT,
+     * {@code eBay}, {@code iPhone}) — their spelling cannot be derived word by word.
+     */
     public boolean isLiteral() {
-        return kind.literal() || !WORD_FORM.matcher(real.trim()).matches();
+        var r = real == null ? "" : real.trim();
+        return kind.literal() || !WORD_FORM.matcher(r).matches()
+                || Words.letterParts(r).stream().anyMatch(w -> w.length() < 2);
     }
 
     public List<String> realWords() {
