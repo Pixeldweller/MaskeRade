@@ -221,15 +221,20 @@ public final class MirrorCoverage {
                     kb + " KB — raise \"Skip files larger than\" in the settings, or fill it in anyway", 1, false);
         }
         if (!report.irreversible.isEmpty()) {
-            var reason = report.irreversible.getFirst().reason();
-            var shortReason = reason.contains("clashes") ? "veiled path clashes with another file"
+            var irreversible = report.irreversible.getFirst();
+            var reason = irreversible.reason();
+            var shortReason = irreversible.placeholder() != null
+                    ? "collision: placeholder \"" + irreversible.placeholder() + "\" already occurs in the original"
+                    : reason.contains("clashes") ? "veiled path clashes with another file"
                     : reason.startsWith("path") ? "path does not unveil to itself"
                     : reason.contains("collision") ? "content does not unveil to itself (collision)"
                     : reason.contains("cannot be written") ? "placeholder not representable in the file's encoding"
                     : reason.contains("encoding") ? "encoding does not round-trip" : "not reversible";
             return new Entry(rel, Status.NOT_REVERSIBLE, shortReason, reason
-                    + " — fix the veil list (a placeholder that already occurs in the original, an ambiguous spelling), "
-                    + "then \"Refresh Baseline\" or fill it in", 1, false);
+                    + (irreversible.placeholder() != null
+                    ? " — give that term a placeholder that does not occur in the original (\"Suggest Placeholder\"), then "
+                    + "\"Refresh Baseline\""
+                    : " — fix the veil list (an ambiguous spelling?), then \"Refresh Baseline\""), 1, false);
         }
         if (!report.warnings.isEmpty()) {
             return new Entry(rel, Status.NOT_READABLE, "not readable", report.warnings.getFirst()

@@ -11,8 +11,16 @@ public final class MirrorReport {
     /** A binary file the model does not see (or sees unchanged, if released). */
     public record BinaryFile(String path, long size, boolean copied, List<ResidueFinder.Hit> hits) {}
 
-    /** A file that could not be veiled reversibly and was left out of the mirror. */
-    public record Irreversible(String path, String reason) {}
+    /**
+     * A file that could not be veiled reversibly and was left out of the mirror.
+     *
+     * @param placeholder for a collision: the placeholder that already occurs in the original, else null
+     */
+    public record Irreversible(String path, String reason, String placeholder) {
+        public Irreversible(String path, String reason) {
+            this(path, reason, null);
+        }
+    }
 
     /** A real term that is still in the mirror (content or path). */
     public record Residue(String path, ResidueFinder.Hit hit) {

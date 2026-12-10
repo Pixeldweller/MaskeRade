@@ -125,6 +125,30 @@ public final class TermValidator {
         return problems.stream().distinct().toList();
     }
 
+    /**
+     * Terms and placeholders made only of everyday words or code tokens ("it", "org", "com", "data") — usable, but
+     * harmful: an everyday term is replaced in every comment and text, and an everyday placeholder almost surely
+     * occurs in the original already (collision), so those files stay out of the mirror.
+     */
+    public static List<String> everydayWordProblems(List<Term> terms, java.util.function.Predicate<String> commonWord) {
+        var problems = new ArrayList<String>();
+        for (var t : terms) {
+            if (!t.active || !problemsOf(t).isEmpty() || t.kind == TermKind.SECRET) continue;
+            var real = Words.letterParts(t.real);
+            var placeholder = Words.letterParts(t.placeholder);
+            if (!real.isEmpty() && real.stream().allMatch(commonWord)) {
+                problems.add("\"" + t.real + "\" is an everyday word / code token: it is replaced everywhere, in every comment "
+                        + "and text as well");
+            }
+            if (!placeholder.isEmpty() && placeholder.stream().allMatch(commonWord)) {
+                problems.add("placeholder \"" + t.placeholder + "\" (of \"" + t.real + "\") is an everyday word / code token: "
+                        + "it almost surely occurs in the original already — every such file is left out of the mirror "
+                        + "(collision). Choose a made-up placeholder (\"Suggest Placeholder\")");
+            }
+        }
+        return problems;
+    }
+
     private static String placeholderKey(Term t) {
         return t.isLiteral() ? t.placeholder.trim().toLowerCase(Locale.ROOT) : Words.key(t.placeholder);
     }

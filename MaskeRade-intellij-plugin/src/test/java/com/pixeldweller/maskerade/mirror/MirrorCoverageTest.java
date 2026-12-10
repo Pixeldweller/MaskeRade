@@ -91,6 +91,8 @@ class MirrorCoverageTest {
         assertEquals(MirrorCoverage.Status.TOO_LARGE, entry(r, "src/main/resources/dump.sql").status());
         var collision = entry(r, "src/main/resources/collision.txt");
         assertEquals(MirrorCoverage.Status.NOT_REVERSIBLE, collision.status());
+        assertEquals("collision: placeholder \"seewald spedition\" already occurs in the original", collision.reason());
+        assertTrue(collision.detail().contains("is the placeholder of \"Falkenrath Logistik\""), collision.detail());
         assertFalse(MirrorCoverage.fillable(collision));
         assertEquals(MirrorCoverage.Status.NEW, entry(r, "src/main/java/de/falkenrath/kranich/tour/Detour.java").status());
         assertEquals(MirrorCoverage.Status.DELETED_IN_MIRROR,

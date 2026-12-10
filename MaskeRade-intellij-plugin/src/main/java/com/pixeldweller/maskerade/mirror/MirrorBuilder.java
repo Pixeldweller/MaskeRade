@@ -4,6 +4,7 @@ import com.pixeldweller.maskerade.scan.Contracts;
 import com.pixeldweller.maskerade.scan.SourceSplitter;
 import com.pixeldweller.maskerade.util.Globs;
 import com.pixeldweller.maskerade.util.TextCodec;
+import com.pixeldweller.maskerade.veil.Collisions;
 import com.pixeldweller.maskerade.veil.ResidueFinder;
 import com.pixeldweller.maskerade.veil.VeilEngine;
 
@@ -222,7 +223,7 @@ public final class MirrorBuilder {
         });
         var unveiled = engine.unveil(veiled);
         if (!unveiled.equals(text)) {
-            report.irreversible.add(new MirrorReport.Irreversible(rel, explainDifference(text, unveiled)));
+            report.irreversible.add(explainDifference(rel, text, unveiled));
             return null;
         }
         byte[] out;
@@ -248,15 +249,29 @@ public final class MirrorBuilder {
         return out;
     }
 
-    /** Typical cause: the placeholder already occurs in the original (collision). */
-    private static String explainDifference(String original, String roundTrip) {
+    /**
+     * Typical cause: a placeholder already occurs in the original (collision) — unveiling would turn it into the
+     * real term. Names the placeholder, the term and the place; otherwise shows the first difference.
+     */
+    private MirrorReport.Irreversible explainDifference(String rel, String original, String roundTrip) {
+        var collisions = Collisions.find(engine, rel, original);
+        if (!collisions.isEmpty()) {
+            var c = collisions.getFirst();
+            long same = collisions.stream().filter(x -> x.found().equalsIgnoreCase(c.found())).count();
+            var others = collisions.stream().map(x -> x.found().toLowerCase(Locale.ROOT)).distinct().count() - 1;
+            return new MirrorReport.Irreversible(rel, "collision: \"" + c.found() + "\" already occurs in the original ("
+                    + same + "×, first in line " + c.line() + ": " + c.snippet() + ") and is the placeholder of \""
+                    + c.term().real + "\" — unveiling would turn it into \"" + c.term().real + "\""
+                    + (others > 0 ? "; " + others + " more placeholder(s) collide in this file" : ""),
+                    c.found().toLowerCase(Locale.ROOT));
+        }
         int i = 0;
         while (i < original.length() && i < roundTrip.length() && original.charAt(i) == roundTrip.charAt(i)) i++;
         int line = TextCodec.lineOf(original, i);
         var was = TextCodec.snippet(original, i, Math.min(original.length(), i + 1));
         var became = TextCodec.snippet(roundTrip, i, Math.min(roundTrip.length(), i + 1));
-        return "line " + line + " does not unveil to itself (collision? a placeholder already occurs in the original): \""
-                + was + "\" would become \"" + became + "\"";
+        return new MirrorReport.Irreversible(rel, "line " + line + " does not unveil to itself: \"" + was + "\" would become \""
+                + became + "\"");
     }
 
     private static boolean isTest(String rel) {

@@ -4,7 +4,7 @@ plugins {
 }
 
 group = "com.pixeldweller"
-version = "0.3"
+version = "0.4"
 
 repositories {
     // JUnit 4 is needed at test runtime by the IntelliJ test class loader; it is taken from the local Maven repository
@@ -45,6 +45,14 @@ intellijPlatform {
         }
 
         changeNotes = """
+            0.4: "Missing Files…": every file of the original that is not in the mirror, with the reason (which
+            exclusion rule, binary, size limit, not reversible, not readable, link, deleted in the mirror, new) and a
+            summary by reason; "Fill In Selected" veils chosen files into the existing mirror and adds them to its
+            baseline without touching the agent's changes. Exclusion rules starting with '!' take a path back in, even
+            one the defaults exclude (a package named "build"). Links and unreadable files are listed in the report
+            instead of being skipped silently. A collision names the placeholder that already occurs in the original
+            and its term; creating the mirror warns about terms and placeholders that are everyday words or code
+            tokens ("it" → "org").<br/>
             0.3: Veil a single file or selection with a preview and Copy to Clipboard; stylized names like
             "eBay" or "iPhone" are veiled literally (as written, lower, UPPER); skipped terms are shown.<br/>
             0.2: Compare any two folders (veiled or not) and save the difference as a patch, with file selection;

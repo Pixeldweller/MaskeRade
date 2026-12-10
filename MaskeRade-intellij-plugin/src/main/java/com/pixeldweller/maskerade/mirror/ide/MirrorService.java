@@ -219,6 +219,7 @@ public final class MirrorService implements Disposable {
             if (t.active) TermValidator.problemsOf(t).forEach(p -> problems.add(t.real + ": " + p));
         }
         problems.addAll(TermValidator.listProblems(terms));
+        problems.addAll(TermValidator.everydayWordProblems(terms, CommonWords.builtIn()));
         if (!problems.isEmpty() && Messages.showYesNoDialog(project,
                 "The veil list has problems (invalid entries are skipped):\n\n" + String.join("\n", problems) + "\n\nCreate the mirror anyway?",
                 "MaskeRade", Messages.getWarningIcon()) != Messages.YES) {
