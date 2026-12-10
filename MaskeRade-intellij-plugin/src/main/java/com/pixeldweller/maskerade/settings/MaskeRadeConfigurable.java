@@ -60,7 +60,9 @@ public final class MaskeRadeConfigurable implements Configurable {
                         + "The path must contain neither your user name nor the project name."))
                 .addLabeledComponent("Exclude (globs):", new JBScrollPane(excludeGlobs))
                 .addComponentToRightColumn(hint("One per line, in addition to .git, .idea, *.iml, target, build, out, node_modules, "
-                        + ".gradle, .claude, logs. A pattern without '/' matches any path segment, e.g. secrets.properties or docs/**."))
+                        + ".gradle, .claude, logs. A pattern without '/' matches any path segment, e.g. secrets.properties or docs/**. "
+                        + "A line starting with '!' takes a path back in, even one the defaults exclude: "
+                        + "!src/main/java/com/acme/build keeps a package named \"build\"."))
                 .addLabeledComponent("Skip files larger than (KB):", maxFileSizeKb)
                 .addComponentToRightColumn(hint("0 = no limit. Applies to the mirror, the compact export, \"Compare Folders\" and the "
                         + "scanner; skipped files are listed in the report. The scanner never reads files above 2 MB."))

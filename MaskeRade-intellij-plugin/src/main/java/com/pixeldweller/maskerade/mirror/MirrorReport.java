@@ -47,6 +47,20 @@ public final class MirrorReport {
     public Boolean buildOk;
     public long millis;
 
+    /** Takes in the report of files filled in later ({@link MirrorBuilder#fill}). */
+    public void merge(MirrorReport filled) {
+        textFiles += filled.textFiles;
+        replacements += filled.replacements;
+        renamedPaths += filled.renamedPaths;
+        binaries.addAll(filled.binaries);
+        tooLarge.addAll(filled.tooLarge);
+        irreversible.addAll(filled.irreversible);
+        residues.addAll(filled.residues);
+        contracts.addAll(filled.contracts);
+        encoded.addAll(filled.encoded);
+        filled.warnings.forEach(w -> warnings.add("(filled in) " + w));
+    }
+
     public String summary() {
         return textFiles + " files veiled (" + replacements + " replacements, " + renamedPaths + " paths renamed), "
                 + binaries.stream().filter(b -> !b.copied()).count() + " binary files left out, "

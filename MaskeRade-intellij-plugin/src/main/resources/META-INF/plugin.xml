@@ -65,6 +65,8 @@
                     text="Open Mirror in Explorer" description="Show the mirror folder"/>
             <action id="MaskeRade.Unveil" class="com.pixeldweller.maskerade.ui.MaskeRadeActions$Unveil"
                     text="Unveil Changes…" description="Turn the agent's changes back into real names and apply them"/>
+            <action id="MaskeRade.MissingFiles" class="com.pixeldweller.maskerade.ui.MaskeRadeActions$MissingFiles"
+                    text="Files Missing in the Mirror…" description="Which files of the original are not in the mirror, why, and fill them in"/>
             <action id="MaskeRade.CompareFolders" class="com.pixeldweller.maskerade.ui.MaskeRadeActions$CompareFolders"
                     text="Compare Folders → Patch…" description="Diff two folders (veiled or not) and save the difference as a patch"/>
             <action id="MaskeRade.ExportPlainCompact" class="com.pixeldweller.maskerade.ui.MaskeRadeActions$ExportPlainCompact"

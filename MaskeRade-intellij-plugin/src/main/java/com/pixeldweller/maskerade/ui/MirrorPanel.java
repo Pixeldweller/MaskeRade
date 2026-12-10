@@ -30,6 +30,7 @@ public final class MirrorPanel extends JPanel implements Disposable {
     private final JButton refresh = button("Refresh Status", AllIcons.Actions.Lightning);
     private final JButton compare = button("Compare Folders → Patch…", AllIcons.Vcs.Patch);
     private final JButton exportPlain = button("Export Compact Copy (no veil)…", AllIcons.ToolbarDecorator.Export);
+    private final JButton coverage = button("Missing Files…", AllIcons.Actions.Find);
 
     public MirrorPanel(Project project) {
         super(new BorderLayout());
@@ -46,11 +47,12 @@ public final class MirrorPanel extends JPanel implements Disposable {
         onClick(refresh, service::refreshStatus);
         onClick(compare, () -> new com.pixeldweller.maskerade.mirror.ide.FolderDiffDialog(project).show());
         onClick(exportPlain, service::exportPlainCompact);
+        onClick(coverage, service::checkCoverage);
 
         status.setFont(JBUI.Fonts.label().asBold());
         path.setForeground(UIUtil.getContextHelpForeground());
         var buttons = new JPanel(new GridLayout(0, 2, JBUI.scale(4), JBUI.scale(4)));
-        for (var b : new JButton[]{create, unveil, terminal, explorer, baseline, delete, confirm, refresh, compare, exportPlain}) buttons.add(b);
+        for (var b : new JButton[]{create, unveil, terminal, explorer, baseline, delete, confirm, refresh, coverage, compare, exportPlain}) buttons.add(b);
 
         var top = new JPanel(new BorderLayout(0, JBUI.scale(4)));
         top.setBorder(JBUI.Borders.empty(8));
@@ -92,6 +94,7 @@ public final class MirrorPanel extends JPanel implements Disposable {
         explorer.setEnabled(has);
         delete.setEnabled(!busy && has);
         refresh.setEnabled(!busy && has);
+        coverage.setEnabled(!busy && has);
         var last = service.lastReport();
         confirm.setEnabled(has && !service.isReleased());
         if (last != null) {

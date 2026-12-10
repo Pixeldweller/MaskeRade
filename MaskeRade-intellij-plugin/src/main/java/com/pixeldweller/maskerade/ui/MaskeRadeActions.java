@@ -111,6 +111,13 @@ public final class MaskeRadeActions {
         }
     }
 
+    public static final class MissingFiles extends WithMirror {
+        @Override
+        void run(Project project) {
+            MirrorService.getInstance(project).checkCoverage();
+        }
+    }
+
     public static final class CompareFolders extends Base {
         @Override
         void run(Project project) {

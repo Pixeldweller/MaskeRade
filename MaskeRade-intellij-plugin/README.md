@@ -35,6 +35,28 @@ A `.claude` folder of the original is never copied and never unveiled.
 **Export Compact Copy (no veil)…** writes the same compact selection *without any renaming*, without `.git` and
 `.claude`, into a new sub-folder `<project>-compact` — for handing a project over as it is.
 
+## Files missing in the mirror
+
+*Missing Files…* in the Mirror tab (or *Tools → MaskeRade → Files Missing in the Mirror…*) compares every file of
+the original with the mirror and lists each missing one with its reason — first a summary by reason, then file by
+file. The reasons come from a dry run of the mirror's own checks, so they are exactly why a file stayed out:
+
+| Status | Typical cause | What helps |
+|---|---|---|
+| excluded | a default exclusion matches **any path segment**: a package `…/build/…`, `…/out/…`, `…/logs/…` or `…/target/…` is left out with everything below it; `.idea`, `*.log`, your own globs; hidden files in a compact mirror | *Fill In* adds a `!path` rule to the exclusions and fills the files in |
+| binary file, not copied | images, jars, PDFs, fonts, `*.dat`, files with a NUL byte | *Fill In* copies it unchanged and releases it (asks first if real terms are in its bytes) |
+| larger than the size limit | *Skip files larger than* in the settings | raise the limit, or *Fill In* |
+| not reversible | a placeholder already occurs in the original (collision), an encoding that cannot hold the placeholder, two files with the same veiled path | fix the veil list, then *Refresh Baseline* |
+| not readable / link | locked file, missing permission, cloud placeholder; symbolic links are never followed | — |
+| deleted in the mirror | in the baseline, deleted since — usually by the agent; shows up in *Unveil Changes…* | — |
+| not in the mirror yet | passes every check: created after the mirror was built, or the veil list changed since | *Fill In* |
+
+**Fill In Selected** veils the chosen files into the existing mirror and adds them to its baseline (a new commit on
+top of it, built in a separate index): the agent's changes — staged or not — stay changes and nothing it did is
+lost. Exclusion rules and the size limit do not apply to files chosen this way; a folder taken back in brings its
+new text files along, binary and too large files only when chosen themselves. New residues must be confirmed again.
+*Copy as Text* copies the whole list (with real names — keep it out of the mirror).
+
 ## Compare folders → patch
 
 *Tools → MaskeRade → Compare Folders → Patch…* (or the Mirror tab) diffs **any two folders** — original ↔ mirror,
@@ -126,8 +148,9 @@ Deterministic and offline — no model, no network inside the plugin.
 
 - Tool window **MaskeRade** (right) with the tabs **Terms**, **Scanner**, **Mirror**.
 - **Tools → MaskeRade** and *Find Action*: edit veil list, scan, veil file (preview), create mirror, open in terminal / explorer,
-  unveil, compare folders → patch, refresh baseline, delete mirror.
-- **Settings → Tools → MaskeRade**: mirror folder, exclusion globs, size limit (files larger than N KB are left out
+  unveil, files missing in the mirror, compare folders → patch, refresh baseline, delete mirror.
+- **Settings → Tools → MaskeRade**: mirror folder, exclusion globs (`!glob` takes a path back in, even one the
+  defaults exclude), size limit (files larger than N KB are left out
   of mirror, export, folder comparison and scan, and listed in the report), minimum score, exception words, copy
   binary files, compact mirror, agent guards, build after creating.
 

@@ -21,6 +21,7 @@ import com.intellij.util.execution.ParametersListUtil;
 import com.pixeldweller.maskerade.mirror.FileChange;
 import com.pixeldweller.maskerade.mirror.Git;
 import com.pixeldweller.maskerade.mirror.MirrorBuilder;
+import com.pixeldweller.maskerade.mirror.MirrorCoverage;
 import com.pixeldweller.maskerade.mirror.MirrorOptions;
 import com.pixeldweller.maskerade.mirror.MirrorReport;
 import com.pixeldweller.maskerade.mirror.UnveilCollector;
@@ -347,6 +348,132 @@ public final class MirrorService implements Disposable {
         }
         d.released = hasMirror();
         fireChanged();
+    }
+
+    // ── coverage: what is missing, and filling it in ────────────────────────────
+
+    /** Lists every file of the original that is not in the mirror, with the reason, in a dialog. */
+    public void checkCoverage() {
+        if (!hasMirror()) {
+            Messages.showInfoMessage(project, "There is no mirror yet.", "MaskeRade");
+            return;
+        }
+        saveAllDocuments();
+        new Task.Backgroundable(project, "MaskeRade: comparing the original with the mirror", true) {
+            MirrorCoverage.Result result;
+
+            @Override
+            public void run(@NotNull ProgressIndicator indicator) {
+                try {
+                    result = new MirrorCoverage(projectRoot(), mirrorPath(), engine(), residueFinder(), options())
+                            .cancelledBy(indicator::isCanceled)
+                            .progressTo(indicator::setText2)
+                            .analyze();
+                } catch (IOException e) {
+                    throw new RuntimeException(e.getMessage(), e);
+                }
+            }
+
+            @Override
+            public void onSuccess() {
+                com.intellij.openapi.application.WriteIntentReadAction.run(
+                        (Runnable) () -> new CoverageDialog(project, result).show());
+            }
+
+            @Override
+            public void onThrowable(@NotNull Throwable error) {
+                notifyUser("Coverage check failed", MirrorService.describe(error), NotificationType.ERROR);
+            }
+        }.queue();
+    }
+
+    /**
+     * Veils the chosen missing files into the existing mirror and adds them to its baseline; the model's changes
+     * stay. Excluded files and folders are taken back in by '!' rules in the settings first, so that they stay in
+     * the mirror when it is refreshed and their changes are found when unveiling. Chosen binary files are released.
+     */
+    public void fillIn(List<MirrorCoverage.Entry> chosen) {
+        if (!hasMirror() || busy || chosen.isEmpty()) return;
+        var rules = MirrorCoverage.includeRules(chosen);
+        if (!rules.isEmpty() && Messages.showYesNoDialog(project,
+                "These folders / files are excluded. To fill them in — and keep them in the mirror on \"Refresh Baseline\" "
+                        + "and when unveiling — these rules are added to the exclusions in the settings:\n\n"
+                        + String.join("\n", rules) + "\n\nContinue?", "MaskeRade", Messages.getQuestionIcon()) != Messages.YES) {
+            return;
+        }
+        var leaking = chosen.stream().filter(e -> e.status() == MirrorCoverage.Status.BINARY && e.detail().contains("CONTAINS"))
+                .map(MirrorCoverage.Entry::path).toList();
+        if (!leaking.isEmpty() && Messages.showYesNoDialog(project,
+                "These binary files contain real terms and are copied unchanged — the agent can read them:\n\n"
+                        + String.join("\n", leaking) + "\n\nFill them in anyway?", "MaskeRade", Messages.getWarningIcon()) != Messages.YES) {
+            return;
+        }
+        if (!rules.isEmpty()) {
+            var s = settings();
+            var existing = new HashSet<>(s.excludeGlobList());
+            var added = rules.stream().filter(r -> !existing.contains(r)).toList();
+            if (!added.isEmpty()) s.excludeGlobs = (s.excludeGlobs.isBlank() ? "" : s.excludeGlobs.strip() + "\n") + String.join("\n", added);
+        }
+        var chosenPaths = chosen.stream().map(MirrorCoverage.Entry::path).toList();
+        var chosenBinaries = chosen.stream().filter(e -> e.status() == MirrorCoverage.Status.BINARY).map(MirrorCoverage.Entry::path).toList();
+        saveAllDocuments();
+        busy = true;
+        fireChanged();
+        new Task.Backgroundable(project, "MaskeRade: filling missing files into the mirror", true) {
+            MirrorReport report;
+            int requested;
+
+            @Override
+            public void run(@NotNull ProgressIndicator indicator) {
+                try {
+                    var options = options();
+                    indicator.setText2("Checking the original again");
+                    var fresh = new MirrorCoverage(projectRoot(), mirrorPath(), engine(), residueFinder(), options)
+                            .cancelledBy(indicator::isCanceled).analyze();
+                    var files = MirrorCoverage.filesToFill(fresh, chosenPaths);
+                    requested = files.size();
+                    report = new MirrorBuilder(projectRoot(), mirrorPath(), engine(), residueFinder(), options)
+                            .cancelledBy(indicator::isCanceled)
+                            .progressTo(indicator::setText2)
+                            .fill(files);
+                    var d = data();
+                    for (var b : report.binaries) {
+                        if (b.copied() && chosenBinaries.contains(b.path()) && !d.releasedBinaries.contains(b.path())) {
+                            d.releasedBinaries.add(b.path());
+                        }
+                    }
+                    var confirmed = new HashSet<>(d.confirmedResidues);
+                    d.released = d.released && report.residues.stream().allMatch(r -> confirmed.contains(r.key()));
+                    var last = lastReport;
+                    if (last != null) last.merge(report);
+                    else lastReport = report;
+                } catch (IOException e) {
+                    throw new RuntimeException(e.getMessage(), e);
+                }
+            }
+
+            @Override
+            public void onSuccess() {
+                int written = report.textFiles + (int) report.binaries.stream().filter(MirrorReport.BinaryFile::copied).count();
+                var problems = report.irreversible.size() + report.warnings.size();
+                notifyUser("Files filled in" + (data().released ? "" : " — confirm the residues first"),
+                        written + " of " + requested + " file(s) veiled into the mirror and added to its baseline"
+                                + (problems > 0 ? ", " + problems + " not (see the report in the Mirror tab)" : "")
+                                + (report.residues.isEmpty() ? "" : ", " + report.residues.size() + " residue(s) to check") + ".",
+                        problems > 0 || !report.residues.isEmpty() ? NotificationType.WARNING : NotificationType.INFORMATION);
+            }
+
+            @Override
+            public void onThrowable(@NotNull Throwable error) {
+                notifyUser("Filling in failed", MirrorService.describe(error), NotificationType.ERROR);
+            }
+
+            @Override
+            public void onFinished() {
+                busy = false;
+                refreshStatus();
+            }
+        }.queue();
     }
 
     // ── unveil ──────────────────────────────────────────────────────────────────

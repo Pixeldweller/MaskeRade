@@ -23,6 +23,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -76,51 +77,16 @@ public final class MirrorBuilder {
         prepareDirectory(mirror);
 
         var globs = options.globs();
-        var unreadable = new ArrayList<String>();
-        var files = listFiles(original, globs, unreadable);
-        unreadable.forEach(u -> report.warnings.add("not readable, left out: " + u));
+        var skipped = new ArrayList<String>();
+        var files = listFiles(original, globs, skipped);
+        skipped.forEach(s -> report.warnings.add("left out — " + s));
         if (options.compact()) report.compactSkipped = listFiles(original, options.unveilGlobs()).size() - files.size();
         var veiledPaths = new HashMap<String, String>();
         int done = 0;
         for (var rel : files) {
             if (cancelled.getAsBoolean()) throw new CancellationException();
             progress.accept("Veiling " + (++done) + "/" + files.size());
-            byte[] bytes;
-            try {
-                long size = Files.size(original.resolve(rel));
-                if (options.tooLarge(size)) {
-                    report.tooLarge.add(new MirrorReport.TooLarge(rel, size));
-                    continue;
-                }
-                bytes = Files.readAllBytes(original.resolve(rel));
-            } catch (IOException e) {
-                // locked by another process, no permission, cloud placeholder … — leave it out, don't abort
-                report.warnings.add("not readable, left out: " + rel + " (" + e.getClass().getSimpleName() + ": " + e.getMessage() + ")");
-                continue;
-            }
-            var veiledPath = engine.veilPath(rel);
-            if (!engine.unveilPath(veiledPath).equals(rel)) {
-                report.irreversible.add(new MirrorReport.Irreversible(rel, "path does not unveil to itself: " + veiledPath));
-                continue;
-            }
-            var previous = veiledPaths.putIfAbsent(veiledPath.toLowerCase(Locale.ROOT), rel);
-            if (previous != null) {
-                report.irreversible.add(new MirrorReport.Irreversible(rel, "veiled path " + veiledPath + " clashes with " + previous));
-                continue;
-            }
-            if (!veiledPath.equals(rel)) report.renamedPaths++;
-
-            if (TextCodec.isBinary(rel, bytes)) {
-                var hits = residueFinder.findInBytes(bytes);
-                boolean copy = options.copyBinaries() || options.releasedBinaries().contains(rel);
-                if (copy) write(mirror.resolve(veiledPath), bytes);
-                report.binaries.add(new MirrorReport.BinaryFile(rel, bytes.length, copy, hits));
-                continue;
-            }
-            var veiled = veilText(rel, bytes, report);
-            if (veiled == null) continue;
-            write(mirror.resolve(veiledPath), veiled);
-            report.textFiles++;
+            processFile(rel, report, veiledPaths, Mode.BUILD);
         }
 
         if (options.writeGuards()) writeGuards(report);
@@ -131,6 +97,106 @@ public final class MirrorBuilder {
         if (!residueFinder.isEmpty()) {
             progress.accept("Searching the mirror for residues");
             findResidues(report);
+        }
+        report.millis = System.currentTimeMillis() - started;
+        return report;
+    }
+
+    /**
+     * How {@link #processFile} treats one file. BUILD: as when creating the mirror. DRY_RUN: the same checks, nothing
+     * is written (to explain why a file is missing). FILL: written on explicit request — the size limit does not
+     * apply and a binary file is copied unchanged.
+     */
+    enum Mode { BUILD, DRY_RUN, FILL }
+
+    /**
+     * Veils one file of the original into the mirror. Returns the veiled path when the file is (or, in a dry run,
+     * would be) in the mirror; otherwise null, and the reason is in the report (too large, not readable,
+     * not reversible, binary file left out).
+     *
+     * @param veiledPaths lower-case veiled path → original path of the files placed so far (clash check)
+     */
+    String processFile(String rel, MirrorReport report, Map<String, String> veiledPaths, Mode mode) throws IOException {
+        byte[] bytes;
+        try {
+            long size = Files.size(original.resolve(rel));
+            if (mode != Mode.FILL && options.tooLarge(size)) {
+                report.tooLarge.add(new MirrorReport.TooLarge(rel, size));
+                return null;
+            }
+            bytes = Files.readAllBytes(original.resolve(rel));
+        } catch (IOException e) {
+            // locked by another process, no permission, cloud placeholder … — leave it out, don't abort
+            report.warnings.add("not readable, left out: " + rel + " (" + e.getClass().getSimpleName() + ": " + e.getMessage() + ")");
+            return null;
+        }
+        var veiledPath = engine.veilPath(rel);
+        if (!engine.unveilPath(veiledPath).equals(rel)) {
+            report.irreversible.add(new MirrorReport.Irreversible(rel, "path does not unveil to itself: " + veiledPath));
+            return null;
+        }
+        var previous = veiledPaths.putIfAbsent(veiledPath.toLowerCase(Locale.ROOT), rel);
+        if (previous != null && !previous.equals(rel)) {
+            report.irreversible.add(new MirrorReport.Irreversible(rel, "veiled path " + veiledPath + " clashes with " + previous));
+            return null;
+        }
+        if (!veiledPath.equals(rel)) report.renamedPaths++;
+
+        if (TextCodec.isBinary(rel, bytes)) {
+            var hits = residueFinder.findInBytes(bytes);
+            boolean copy = mode == Mode.FILL || options.copyBinaries() || options.releasedBinaries().contains(rel);
+            if (copy && mode != Mode.DRY_RUN) write(mirror.resolve(veiledPath), bytes);
+            report.binaries.add(new MirrorReport.BinaryFile(rel, bytes.length, copy, hits));
+            return copy ? veiledPath : null;
+        }
+        var veiled = veilText(rel, bytes, report);
+        if (veiled == null) return null;
+        if (mode != Mode.DRY_RUN) write(mirror.resolve(veiledPath), veiled);
+        report.textFiles++;
+        return veiledPath;
+    }
+
+    /**
+     * Veils the given files of the original into the existing mirror — files that are missing there (see
+     * {@link MirrorCoverage}) — and adds them to the baseline, so that they do not count as the model's changes.
+     * Changes the model made meanwhile stay as they are. Exclusions and the size limit do not apply here (the files
+     * were chosen one by one), and binary files among them are copied unchanged.
+     */
+    public MirrorReport fill(List<String> files) throws IOException {
+        long started = System.currentTimeMillis();
+        var report = new MirrorReport();
+        report.mirrorPath = mirror.toString();
+        var git = new Git(mirror);
+        if (!git.hasBaseline()) throw new IOException("No mirror baseline in " + mirror);
+        // every path already in the mirror (baseline or created by the model) is taken: a filled file must not clash
+        var veiledPaths = new HashMap<String, String>();
+        for (var p : git.baselineBlobs().keySet()) veiledPaths.put(p.toLowerCase(Locale.ROOT), engine.unveilPath(p));
+        for (var p : listFiles(mirror, options.unveilGlobs())) veiledPaths.putIfAbsent(p.toLowerCase(Locale.ROOT), engine.unveilPath(p));
+        var written = new ArrayList<String>();
+        int done = 0;
+        for (var rel : files) {
+            if (cancelled.getAsBoolean()) throw new CancellationException();
+            progress.accept("Filling in " + (++done) + "/" + files.size());
+            var veiledPath = engine.veilPath(rel);
+            var taken = veiledPaths.get(veiledPath.toLowerCase(Locale.ROOT));
+            if (taken != null || Files.exists(mirror.resolve(veiledPath))) {
+                report.irreversible.add(new MirrorReport.Irreversible(rel, "the mirror already has " + veiledPath
+                        + (taken != null && !taken.equals(rel) ? " (from " + taken + ")" : "") + " — left as it is"));
+                continue;
+            }
+            var path = processFile(rel, report, veiledPaths, Mode.FILL);
+            if (path != null) written.add(path);
+        }
+        if (!written.isEmpty()) {
+            progress.accept("Adding " + written.size() + " file(s) to the baseline");
+            if (!git.addToBaseline(written)) {
+                report.warnings.add("The agent has committed in the mirror: the filled files are part of the baseline tag "
+                        + "(\"Unveil Changes…\" ignores them), but git status in the mirror lists them as untracked.");
+            }
+        }
+        if (!residueFinder.isEmpty()) {
+            progress.accept("Searching the filled files for residues");
+            findResidues(report, written);
         }
         report.millis = System.currentTimeMillis() - started;
         return report;
@@ -264,7 +330,12 @@ public final class MirrorBuilder {
     // ── residues ────────────────────────────────────────────────────────────────
 
     private void findResidues(MirrorReport report) throws IOException {
-        for (var rel : listFiles(mirror, new Globs(List.of(".git")))) {
+        findResidues(report, listFiles(mirror, new Globs(List.of(".git"))));
+    }
+
+    /** @param veiledPaths files of the mirror, relative */
+    private void findResidues(MirrorReport report, List<String> veiledPaths) throws IOException {
+        for (var rel : veiledPaths) {
             for (var hit : residueFinder.findInText(rel)) {
                 report.residues.add(new MirrorReport.Residue(rel, new ResidueFinder.Hit(hit.term(), hit.needle(), hit.form(), 0,
                         "(path) " + hit.snippet())));
@@ -324,31 +395,41 @@ public final class MirrorBuilder {
         return listFiles(root, globs, new ArrayList<>());
     }
 
-    /** @param unreadable collects files / folders that could not be visited (they are skipped, not fatal) */
-    static List<String> listFiles(Path root, Globs globs, List<String> unreadable) throws IOException {
+    /**
+     * @param skipped collects files / folders that could not be visited and links that are not followed (they are
+     *                left out, not fatal) — one self-explaining line each
+     */
+    static List<String> listFiles(Path root, Globs globs, List<String> skipped) throws IOException {
         var out = new ArrayList<String>();
         Files.walkFileTree(root, new SimpleFileVisitor<>() {
             @Override
             public FileVisitResult visitFileFailed(Path file, IOException e) {
                 if (file.equals(root)) return FileVisitResult.TERMINATE;
-                unreadable.add(rel(root, file) + " (" + e.getClass().getSimpleName() + ")");
+                skipped.add("not readable: " + rel(root, file) + " (" + e.getClass().getSimpleName() + ")");
                 return FileVisitResult.CONTINUE;
             }
 
             @Override
             public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
                 if (dir.equals(root)) return FileVisitResult.CONTINUE;
-                return globs.excludes(rel(root, dir)) ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
+                return globs.excludesDirectory(rel(root, dir)) ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
             }
 
             @Override
             public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
-                if (attrs.isRegularFile() && !globs.excludes(rel(root, file))) out.add(rel(root, file));
+                var rel = rel(root, file);
+                if (globs.excludes(rel)) return FileVisitResult.CONTINUE;
+                if (attrs.isRegularFile()) out.add(rel);
+                else skipped.add(linkKind(attrs) + ", not followed: " + rel);
                 return FileVisitResult.CONTINUE;
             }
         });
         out.sort(null);
         return out;
+    }
+
+    static String linkKind(BasicFileAttributes attrs) {
+        return attrs.isSymbolicLink() ? "symbolic link" : "not a regular file (junction, device …)";
     }
 
     static String rel(Path root, Path p) {
