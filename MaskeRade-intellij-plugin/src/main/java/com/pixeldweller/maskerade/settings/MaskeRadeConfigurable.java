@@ -69,7 +69,8 @@ public final class MaskeRadeConfigurable implements Configurable {
                 .addLabeledComponent("Minimum score:", minScore)
                 .addComponentToRightColumn(hint("Scanner candidates below this score are hidden."))
                 .addLabeledComponent("Exception words:", new JBScrollPane(exceptionWords))
-                .addComponentToRightColumn(hint("Never suggested by the scanner, comma- or line-separated."))
+                .addComponentToRightColumn(hint("Never suggested by the scanner, comma- or line-separated. German inflected forms are covered "
+                        + "(\"Zwischenlager\" also excludes \"Zwischenlagern\")."))
                 .addComponent(copyBinaries)
                 .addComponentToRightColumn(hint("Default: binary files are listed but not copied — the model does not see them."))
                 .addComponent(compactMirror)

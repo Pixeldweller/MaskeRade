@@ -51,6 +51,10 @@ public final class MirrorReport {
     public final List<Contract> contracts = new ArrayList<>();
     public final List<Encoded> encoded = new ArrayList<>();
     public final List<String> warnings = new ArrayList<>();
+    /** Hand adjustments (see {@link HandAdjustments}) applied again when the mirror was built. */
+    public int adjustmentsApplied;
+    /** Hand adjustments that were dropped, and why. */
+    public final List<String> adjustments = new ArrayList<>();
     public String buildOutput;
     public Boolean buildOk;
     public long millis;
@@ -75,7 +79,9 @@ public final class MirrorReport {
                 + (compactSkipped > 0 ? compactSkipped + " files left out (compact), " : "")
                 + (tooLarge.isEmpty() ? "" : tooLarge.size() + " too large, ")
                 + irreversible.size() + " not reversible, " + residues.size() + " residues, "
-                + contracts.size() + " external-contract places";
+                + contracts.size() + " external-contract places"
+                + (adjustmentsApplied > 0 ? ", " + adjustmentsApplied + " hand adjustment(s) applied" : "")
+                + (adjustments.isEmpty() ? "" : ", " + adjustments.size() + " hand adjustment(s) dropped");
     }
 
     /** Plain-text report for the Mirror tab and the log. */
@@ -83,6 +89,7 @@ public final class MirrorReport {
         var sb = new StringBuilder();
         sb.append("Mirror: ").append(mirrorPath).append('\n').append(summary()).append(" — ").append(millis).append(" ms\n");
         section(sb, "Warnings", warnings.stream().map(w -> "  " + w).toList());
+        section(sb, "Hand adjustments dropped", adjustments.stream().map(a -> "  " + a).toList());
         section(sb, "Residues — real terms still in the mirror (release only after checking each)",
                 residues.stream().map(r -> "  " + r.path + (r.hit.line() > 0 ? ":" + r.hit.line() : "") + "  [" + r.hit.form()
                         + "] \"" + r.hit.term().real + "\"  " + r.hit.snippet()).toList());

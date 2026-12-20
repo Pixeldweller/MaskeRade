@@ -69,18 +69,42 @@ public final class Git {
      */
     public boolean addToBaseline(List<String> paths) throws IOException {
         if (paths.isEmpty()) return true;
+        return moveBaseline(paths, true, "baseline (files filled in)");
+    }
+
+    /**
+     * Makes the working-tree state of these files part of the baseline — changed, added or deleted by hand — and
+     * removes every earlier version from the mirror's git: the new baseline is a commit without history, the reflogs
+     * are expired and unreachable objects pruned. Otherwise the agent could read what was removed by hand with
+     * {@code git diff} or {@code git show}. When HEAD is still the baseline the branch moves along and the files are
+     * staged; changes the model made elsewhere stay changes.
+     *
+     * @return false when the agent has committed in the mirror: only the tag moved, and its commits still carry the
+     *         earlier versions in their history
+     */
+    public boolean keepInBaseline(List<String> paths) throws IOException {
+        if (paths.isEmpty()) return true;
+        boolean moved = moveBaseline(paths, false, "baseline");
+        run("reflog", "expire", "--expire=now", "--expire-unreachable=now", "--all");
+        run("gc", "--prune=now", "--quiet");
+        return moved;
+    }
+
+    /** A new baseline commit: the baseline's tree plus the working-tree state of the paths (built in a temporary index). */
+    private boolean moveBaseline(List<String> paths, boolean withHistory, String message) throws IOException {
         var base = run("rev-parse", "--verify", BASELINE_TAG + "^{commit}").out().strip();
         var head = run("rev-parse", "--verify", "HEAD").out().strip();
-        var index = dir.resolve(".git/maskerade-fill.index");
+        var index = dir.resolve(".git/maskerade-temp.index");
         try {
             var tempIndex = Map.of("GIT_INDEX_FILE", index.toString());
             run(tempIndex, "read-tree", base);
             updateIndex(tempIndex, paths);
             var tree = run(tempIndex, "write-tree").out().strip();
-            var commit = run("commit-tree", tree, "-p", base, "-m", "baseline (files filled in)").out().strip();
+            var commit = withHistory ? run("commit-tree", tree, "-p", base, "-m", message).out().strip()
+                    : run("commit-tree", tree, "-m", message).out().strip();
             run("tag", "-f", BASELINE_TAG, commit);
             if (!head.equals(base)) return false;
-            run("update-ref", "-m", "maskerade fill", "HEAD", commit, base);
+            run("update-ref", "-m", "maskerade baseline", "HEAD", commit, base);
             updateIndex(Map.of(), paths);
             return true;
         } finally {
@@ -89,8 +113,9 @@ public final class Git {
     }
 
     /**
-     * {@code git update-index --add} in batches: paths are taken literally (no pathspec magic), works with every git
-     * version, and the command line stays below the Windows limit of 32 K characters.
+     * {@code git update-index --add --remove} in batches: paths are taken literally (no pathspec magic), a file that
+     * is gone is removed, works with every git version, and the command line stays below the Windows limit of 32 K
+     * characters.
      */
     private void updateIndex(Map<String, String> env, List<String> paths) throws IOException {
         var batch = new ArrayList<String>();
@@ -108,7 +133,7 @@ public final class Git {
     }
 
     private void runUpdateIndex(Map<String, String> env, List<String> batch) throws IOException {
-        var args = new ArrayList<>(List.of("update-index", "--add", "--"));
+        var args = new ArrayList<>(List.of("update-index", "--add", "--remove", "--"));
         args.addAll(batch);
         run(env, args.toArray(String[]::new));
     }

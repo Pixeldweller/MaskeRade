@@ -93,4 +93,50 @@ class CandidateScannerTest {
     void ownPlaceholderWordsAreNoCandidates() {
         assertFalse(byKey.containsKey("nordwind"));
     }
+
+    private static Map<String, Candidate> scanText(String path, String text) {
+        var input = new CandidateScanner.Input();
+        input.documents.add(new CandidateScanner.Document(path, text, false));
+        return CandidateScanner.scan(input).stream().collect(Collectors.toMap(Candidate::key, Function.identity(), (a, b) -> a));
+    }
+
+    @Test
+    void germanDescriptionYieldsNoEverydayWords() {
+        var found = scanText("docs/beschreibung.md", """
+                # Beschreibung
+
+                Die Anwendung berechnet für jede Tour die Reihenfolge der Stopps und erstellt daraus eine Übersicht.
+                Bereits gelieferte Sendungen werden automatisch den zuständigen Mitarbeitern zugeordnet. Änderungen
+                an den Lieferadressen müssen vorher geprüft werden; die Ergebnisse stehen anschließend im Bericht.
+                Ansprechpartnerin bei Falkenrath ist die Disposition, Rückfragen bitte über das Ticketsystem.
+                """);
+        for (var word : List.of("beschreibung", "anwendung", "berechnet", "reihenfolge", "erstellt", "übersicht",
+                "gelieferte", "sendungen", "zuständigen", "mitarbeitern", "zugeordnet", "änderungen", "lieferadressen",
+                "geprüft", "ergebnisse", "anschließend", "bericht", "ansprechpartnerin", "rückfragen")) {
+            assertFalse(found.containsKey(word), word + " must not be a candidate: " + found.get(word));
+        }
+        assertTrue(found.containsKey("falkenrath"), found.keySet().toString());
+    }
+
+    @Test
+    void capitalLettersInGermanLinesAreNoHint() {
+        // "Zwischenlager" is unknown either way — but in German prose its capital letter says nothing
+        var german = scanText("a.md", "Die Paletten kommen in das Zwischenlager und werden dort gezählt.\n");
+        assertFalse(german.get("zwischenlager").reasons().contains("capitalized in text"), german.get("zwischenlager").reasons().toString());
+        var english = scanText("a.md", "The pallets go to Zwischenlager and are counted there.\n");
+        assertTrue(english.get("zwischenlager").reasons().contains("capitalized in text"), english.get("zwischenlager").reasons().toString());
+    }
+
+    @Test
+    void sentenceStarts() {
+        assertTrue(CandidateScanner.sentenceStart("Ende. Zwischenlager", 6));
+        assertTrue(CandidateScanner.sentenceStart("x\n   Zwischenlager", 5));
+        assertTrue(CandidateScanner.sentenceStart("// Zwischenlager", 3));
+        assertTrue(CandidateScanner.sentenceStart("ort: Zwischenlager", 5));
+        assertTrue(CandidateScanner.sentenceStart("ort=Zwischenlager", 4));
+        assertTrue(CandidateScanner.sentenceStart("„Zwischenlager“", 1));
+        assertTrue(CandidateScanner.sentenceStart(" * Zwischenlager", 3));
+        assertFalse(CandidateScanner.sentenceStart("goes to Zwischenlager", 8));
+        assertFalse(CandidateScanner.sentenceStart("the \"Zwischenlager\"", 5));
+    }
 }

@@ -34,6 +34,7 @@ public final class MirrorCoverage {
 
     public enum Status {
         NEW("not in the mirror yet", true),
+        REMOVED_BY_HAND("removed from the mirror by hand", true),
         EXCLUDED("excluded", true),
         BINARY("binary file, not copied", true),
         TOO_LARGE("larger than the size limit", true),
@@ -128,6 +129,14 @@ public final class MirrorCoverage {
         return this;
     }
 
+    /** Files the user removed from the mirror by hand are reported as such. */
+    public MirrorCoverage handAdjustments(HandAdjustments adjustments) {
+        this.adjustments = adjustments;
+        return this;
+    }
+
+    private HandAdjustments adjustments = HandAdjustments.none();
+
     public Result analyze() throws IOException {
         progress.accept("Listing the original");
         var globs = options.globs();
@@ -199,6 +208,14 @@ public final class MirrorCoverage {
             if (cancelled.getAsBoolean()) throw new CancellationException();
             progress.accept("Checking missing file " + (++done) + "/" + absent.size());
             var veiledPath = engine.veilPath(rel);
+            var adjustment = adjustments.get(veiledPath);
+            if (adjustment != null && adjustment.kind() == HandAdjustments.Kind.REMOVED) {
+                missing.add(new Entry(rel, Status.REMOVED_BY_HAND, "removed by hand and kept",
+                        "you removed " + veiledPath + " from the mirror and kept that (\"Keep in Mirror\"), or your hand "
+                                + "adjustment of it no longer fitted on the last \"Refresh Baseline\" (see its report). Fill it "
+                                + "in to bring back the plain veiled version — then adjust it again and keep it", 1, false));
+                continue;
+            }
             if (baseline.contains(veiledPath)) {
                 missing.add(new Entry(rel, Status.DELETED_IN_MIRROR, "in the baseline, deleted since",
                         "was in the mirror (" + veiledPath + ") and has been deleted there since — by the agent? It shows up in "
@@ -304,7 +321,7 @@ public final class MirrorCoverage {
             if (e.folder || !fillable(e) || e.status == Status.EXCLUDED) continue;
             boolean exact = chosenPaths.stream().anyMatch(p -> p.equalsIgnoreCase(e.path));
             boolean below = chosenPaths.stream().anyMatch(p -> e.path.toLowerCase(Locale.ROOT).startsWith(p.toLowerCase(Locale.ROOT) + "/"));
-            if (exact || (below && e.status == Status.NEW)) out.add(e.path);
+            if (exact || (below && e.status == Status.NEW)) out.add(e.path); // removed by hand: only when chosen itself
         }
         return out;
     }

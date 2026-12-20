@@ -53,7 +53,8 @@ import java.util.List;
 /**
  * Shows the model's changes with real names in IntelliJ's diff viewer. Selected files are applied to the original
  * in one undoable command; conflicts (the original changed meanwhile) and "Review Hunks…" open the three-way merge,
- * where single changes can be taken or left. Alternatively the selection goes to the shelf as a patch.
+ * where single changes can be taken or left. Alternatively the selection goes to the shelf as a patch, or — the
+ * user's own changes in the mirror — becomes part of the mirror's baseline ("Keep in Mirror…").
  */
 public final class UnveilDialog extends DialogWrapper {
 
@@ -129,7 +130,23 @@ public final class UnveilDialog extends DialogWrapper {
                     public void actionPerformed(ActionEvent e) {
                         withWriteIntent(UnveilDialog.this::savePatch);
                     }
+                },
+                new AbstractAction("Keep in Mirror…") {
+                    @Override
+                    public void actionPerformed(ActionEvent e) {
+                        withWriteIntent(UnveilDialog.this::keepSelected);
+                    }
                 }};
+    }
+
+    /** Your own changes in the mirror (traces removed by hand …): make them part of the baseline instead of unveiling them. */
+    private void keepSelected() {
+        var chosen = selection();
+        if (chosen.isEmpty()) {
+            Messages.showInfoMessage(getContentPanel(), "Select the files you changed in the mirror yourself.", "MaskeRade");
+            return;
+        }
+        if (MirrorService.getInstance(project).keepInMirror(chosen)) close(OK_EXIT_CODE);
     }
 
     private void showSelected() {

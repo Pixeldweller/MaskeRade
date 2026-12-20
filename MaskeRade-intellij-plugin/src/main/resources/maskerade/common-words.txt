@@ -227,5 +227,193 @@ anwendung benutzer berechtigung dienste einstellung einstellungen schnittstelle 
 ostwind südwind suedwind westwind sturm wetter regen sonnig deich hafenkontor gartenbau kontor nord süd
 gmbh ag kg se ltd inc llc co corp ug ohg ev
 
+# ── German: more everyday vocabulary ─────────────────────────────────────────
+# Base forms: the scanner also recognizes inflected forms (Lieferungen, neuen, geliefert, zugeordneten, fuer).
+# Deliberately missing: words that are frequent surnames (Fischer, Weber, Bauer, Schwarz, Braun, Keller, Sommer …).
+
+# function words, adverbs, conjunctions, pronouns
+allerdings allem allen allgemein andere anders anstatt anscheinend aufgrund außer außerdem außerhalb beinahe
+beispielsweise bereits besonders bevor bezüglich bisher bislang bloß bzw ca dadurch dafür dagegen daher dahin damals
+danach daneben darauf daraus darin darüber darunter davor dazwischen demnach derzeit desto dennoch derselbe dieselbe
+dasselbe direkt dorthin draußen drin drinnen drüben ebenfalls ebenso eher ehemals eigentlich einander einerseits
+andererseits einige einigen einiger einiges einzeln einzig entweder etc etliche falls fast ferner folglich fort früher
+gänzlich gar gegebenenfalls gegenüber gemäß genug gerne gewiss gleichzeitig hierbei hierfür hierzu hierin hiermit
+hinein hinaus hingegen hinter hinzu höchstens innerhalb inzwischen irgendwie irgendwo irgendwann jedenfalls jedoch
+jemals jemand jene jener jenes jeweils kaum keinesfalls künftig lediglich letztlich manchmal manche mancher meist
+meistens mindestens mithilfe mittels möglichst nachdem nachher nächste nebenbei nie niemals niemand nirgends nochmals
+nun nunmehr obwohl oberhalb ohnehin samt sämtliche schließlich seither sofern sofort sogar solange solch solche
+somit sondern sonst sowie sowohl später stets teilweise trotz trotzdem überall überhaupt übrigens umso unbedingt
+ungefähr unterhalb usw vielleicht vielmehr völlig vorher vorerst vorhin während weder weshalb weiter weiterhin
+weitere welche welcher welches wenigstens wessen wieso wieviel wobei wodurch wofür wogegen woher wohin womit wonach
+woran worauf woraus worin worüber wozu zudem zuerst zugleich zuletzt zumindest zunächst zurück zusammen zusätzlich
+zuvor zwar zwischendurch hin her heraus herein hinweg ebenda sodass damit indem ob ohne seitdem sobald soweit
+mich mir sich seinem seinen seiner seines ihrem ihren ihrer ihres unsere unserem unseren unserer eure euren deine
+deinen meinem meinen meiner welchem dessen derjenige diejenige dasjenige jemandem niemandem etwas nichts alles viele
+vielen vieles wenige wenigen beiden beides jedem jeden jedes jegliche sonstige übrige übrigen
+eins fünf sechs zehn elf zwölf zwanzig dreißig vierzig fünfzig hundert tausend million milliarde zweite dritte
+vierte fünfte letzte hälfte drittel viertel prozent dutzend erstens zweitens drittens
+
+# irregular verb forms the inflection rules cannot derive
+bin bist ist sind seid war waren warst gewesen wäre wären sei habe hast hat habt hatte hatten hätte hätten gehabt
+werde wirst wird werdet wurde wurden würde würden geworden kann kannst könnt konnte konnten könnte könnten muss musst
+müsst musste mussten müsste müssten soll sollst sollt sollte sollten will willst wollt wollte wollten darf darfst
+durfte dürfte mag magst mochte möchte möchten gibt gab gaben gegeben geht ging gingen gegangen kommt kam kamen
+gekommen nimmt nahm nahmen genommen sieht sah sahen gesehen steht stand standen gestanden liegt lag lagen gelegen
+findet fand fanden gefunden hält hielt gehalten lässt ließ gelassen läuft lief gelaufen fährt fuhr gefahren trägt
+trug getragen bleibt blieb geblieben schreibt schrieb geschrieben liest las gelesen spricht sprach gesprochen trifft
+traf getroffen tut tat getan wusste gewusst bringt brachte gebracht denkt dachte gedacht kennt kannte gekannt nennt
+nannte genannt sandte gesandt wandte gewandt zieht zog gezogen bietet bot geboten schließt schloss geschlossen
+beginnt begann begonnen gewinnt gewann gewonnen hilft half geholfen wirft warf geworfen gilt galt gegolten fällt fiel
+gefallen schlägt schlug geschlagen erhält erhielt enthält enthielt entspricht entsprach entsprochen besteht bestand
+bestanden versteht verstand verstanden entsteht entstand entstanden erscheint erschien erschienen beschreibt beschrieb
+beschrieben unterscheidet unterschied unterschieden ruft rief gerufen heißt hieß geheißen scheint schien geschienen
+wächst wuchs gewachsen vergisst vergaß vergessen verliert verlor verloren lädt lud geladen misst maß gemessen tritt
+trat getreten wählt gewählt weist wies gewiesen hebt hob gehoben schiebt schob geschoben vermied vermieden empfiehlt
+empfahl empfohlen entschied entschieden verbot verboten erfuhr erfahren bat gebeten saß gesessen gilt fiel ergab
+ergeben vorgegeben angegeben ausgegeben zugegriffen
+
+# verbs (infinitive)
+abbrechen abbilden abfragen abgeben abhängen abholen ablaufen ablegen ablehnen ablösen abrechnen abrufen abschließen
+absenden abspeichern abstimmen abweichen abwickeln achten ändern anbieten anfangen anfordern anfragen angeben anhängen
+ankommen anlegen anmelden annehmen anpassen anrufen ansehen anwenden anzeigen aufbauen aufheben aufnehmen aufrufen
+aufteilen ausführen ausfüllen ausgeben auslösen auswählen auswerten bauen beachten beantragen beantworten bearbeiten
+bedeuten beenden befinden befüllen begleiten begründen behalten behandeln beheben behaupten beinhalten bekommen
+belegen benachrichtigen benennen benötigen benutzen beobachten berechnen berücksichtigen beraten bereitstellen
+berichten berichtigen beschaffen beschränken beschreiben besitzen besprechen bestätigen bestehen bestellen bestimmen
+besuchen beteiligen betrachten betreffen betreiben betreuen beurteilen bewegen bewerten bezahlen bezeichnen beziehen
+bieten bilden binden bitten blockieren brauchen brechen brennen buchen danken darstellen dauern decken definieren
+denken dienen drehen drucken drücken durchführen dürfen eignen einbauen einbinden eingeben eingreifen einhalten
+einladen einlesen einordnen einrichten einsetzen einstellen eintragen eintreten einzahlen empfangen empfehlen enden
+entfernen entgegennehmen enthalten entlasten entscheiden entschuldigen entsprechen entstehen entwerfen entwickeln
+erarbeiten ereignen erfahren erfassen erfolgen erfordern erfüllen ergänzen ergeben erhalten erhöhen erinnern erkennen
+erklären erlauben erledigen erleichtern ermitteln ermöglichen erneuern erreichen erscheinen erschweren ersetzen
+erstellen erteilen erwarten erweitern erzählen erzeugen erzielen existieren fahren fallen fassen fehlen feiern
+fertigstellen festlegen feststellen filtern fliegen fließen folgen fordern fördern formulieren fortsetzen fragen
+freigeben freuen fühlen führen füllen funktionieren fürchten gefallen gehen gehören gelangen gelingen gelten
+genehmigen genießen geraten geschehen gestalten gewähren gewährleisten gewinnen gewöhnen glauben gleichen greifen
+gründen grüßen halten handeln hängen heben heißen heizen helfen herausfinden herstellen hinterlegen hinweisen
+hinzufügen hoffen holen hören importieren exportieren informieren interessieren kämpfen kaufen kennen klären klingen
+kochen kontrollieren konzentrieren kopieren korrigieren kümmern kündigen lachen laden landen lassen laufen lehren
+leiden leisten leiten lernen lesen liefern lösen löschen lügen markieren melden merken messen mieten mischen mitteilen
+möchten mögen nachdenken nachfragen nachweisen nähern nehmen nennen nutzen nützen öffnen ordnen organisieren packen
+parken passen passieren planen platzieren produzieren protokollieren prüfen putzen rechnen reden regeln regnen
+reichen reisen rennen reparieren reservieren retten richten riechen rufen ruhen sammeln schaffen schalten schätzen
+schauen scheinen schicken schieben schlafen schlagen schließen schneiden schreiben schützen schweigen schwimmen sehen
+senden senken setzen sichern singen sinken sitzen sorgen sortieren sparen speichern spielen sprechen springen starten
+stattfinden stecken stehen steigen stellen steuern stimmen stören stoßen streichen streiten studieren suchen tanzen
+tauschen teilen teilnehmen testen tragen trainieren trauen träumen treffen treiben trennen treten trinken trocknen
+üben überarbeiten übereinstimmen übergeben überlegen übernehmen überprüfen überraschen überschreiben übersetzen
+übertragen überweisen überwachen überzeugen umfassen umgehen umsetzen umstellen umwandeln unterbrechen unterhalten
+unternehmen unterrichten unterscheiden unterschreiben unterstützen untersuchen verändern veranlassen verantworten
+verarbeiten verbessern verbieten verbinden verbrauchen verbringen verdienen vereinbaren verfolgen verfügen vergessen
+vergleichen verhalten verhandeln verhindern verkaufen verlangen verlassen verlaufen verlegen verletzen verlieren
+vermeiden vermitteln vermuten veröffentlichen verpassen verpflichten versammeln verschieben verschwinden versenden
+versichern versorgen versprechen verstecken verstehen versuchen verteilen vertreten verursachen verwalten verwenden
+verzichten verzögern vorbereiten vorhaben vorkommen vorlegen vornehmen vorschlagen vorsehen vorstellen wachsen wählen
+wandern warten waschen wechseln wecken wehren weinen weisen weitergeben weiterleiten wenden werfen widersprechen
+wiederholen wirken wissen wohnen wollen wünschen zahlen zählen zeichnen zeigen ziehen zitieren zugreifen zuordnen
+zurückgeben zusammenfassen zustellen zustimmen zuweisen ausliefern anliefern berechnen generieren validieren
+aktualisieren konfigurieren installieren initialisieren implementieren dokumentieren analysieren optimieren
+synchronisieren authentifizieren autorisieren verschlüsseln entschlüsseln hochladen herunterladen anklicken
+auflisten abbilden abarbeiten einplanen umplanen verplanen zuweisen hinterlegen verknüpfen zusammenführen aufteilen
+
+# adjectives
+abhängig aktiv aktuell alltäglich angenehm ängstlich arm ärgerlich automatisch bedeutend begrenzt beliebig beliebt
+bequem berühmt besetzt besonder bestimmt bewusst billig bitter blau blind böse breit bunt dankbar dauerhaft deutlich
+deutsch dicht dick doppelt dringend dunkel dünn echt egal ehrlich eigen eigene eindeutig einheitlich einmalig einsam
+elektrisch elektronisch eng englisch entfernt entscheidend entsprechend erfolgreich erforderlich erheblich erlaubt
+ernst erwünscht europäisch extern fair faul fehlerhaft fein fern feucht finanziell flach fleißig flexibel fremd
+freundlich frisch froh fröhlich gefährlich gegenseitig geheim gelb gemeinsam gemütlich genügend gerecht gering
+gesund gewöhnlich giftig glücklich gratis grau grob großartig grün gültig günstig häufig hart hässlich heftig heiß
+hell herrlich herzlich höflich hübsch intern international interessant jährlich kaputt klug knapp komplett
+kompliziert konkret korrekt kostenlos kräftig krank kritisch kühl langsam lebendig ledig legal leise letzte lieb
+locker lokal lustig manuell maximal mehrere mehrfach menschlich minimal mittlere modern möglich monatlich müde
+mündlich nass national natürlich negativ nervös nett nötig notwendig nützlich offiziell öffentlich optional ordentlich
+örtlich passend peinlich persönlich politisch positiv praktisch preiswert prima pünktlich rasch rechtzeitig
+regelmäßig rein reif riesig ruhig sauber scharf schlecht schlimm schmal schmutzig schön schrecklich schriftlich
+schwach schwierig selbstständig selbständig selten seltsam sichtbar sinnvoll solide sonstig sorgfältig sozial
+spannend spät speziell spezifisch ständig statisch steil still stolz streng süß sympathisch technisch teuer tot toll
+traurig treu trocken typisch übel üblich ungültig unmöglich unterschiedlich ursprünglich verantwortlich verbindlich
+verfügbar vergangen verheiratet verschieden verständlich vertraulich verwandt vielfältig vollständig vorhanden
+vorläufig vorsichtig wach wahr wahrscheinlich warm weich wertvoll wesentlich wichtig wild windig wirklich wirksam
+wöchentlich wunderbar zahlreich zart zentral zufrieden zufällig zuständig zuverlässig zwingend täglich stündlich
+optimal ungefähr gültig fällig offen geschlossen erledigt ausstehend vorgesehen zulässig unzulässig gewünscht
+eingetragen geplant aktiviert deaktiviert verpflichtend freiwillig neutral kurzfristig langfristig
+
+# nouns: general, business, administration
+abbildung abbruch abfrage abhängigkeit ablauf ablage abrechnung absatz abschluss abschnitt absicht abstand abstimmung
+abteilung abweichung abwicklung achtung aktion aktivität aktualisierung alarm alltag alter änderung anforderung
+angabe angelegenheit angestellte angst anhang ankündigung anlass anmeldung annahme anpassung anruf ansatz ansicht
+anspruch ansprechpartner ansprechpartnerin anteil antrag anweisung anwender anzeige arbeitgeber arbeitnehmer
+arbeitsplatz ärger argument arzt ärztin aspekt aufbau aufenthalt auflistung aufmerksamkeit aufnahme aufruf aufwand
+augenblick ausbildung ausdruck ausflug ausführung ausgang ausland ausnahme aussage ausschnitt außendienst aussicht
+ausstattung auswahl auswertung ausweis auswirkung auszug autor autorin bahnhof basis bauteil beamte bearbeitung
+bedeutung bedienung bedingung beendigung befehl begriff begründung behörde beitrag beleg benachrichtigung benutzung
+beobachtung beratung berechnung bereitstellung bescheid beschreibung beschwerde besitzer besprechung bestätigung
+bestandteil besuch besucher beteiligung betreff betreuung betriebssystem bewegung bewerbung bewertung bezahlung
+bezeichnung beziehung bezug bilanz bildschirm bildung brutto buchhaltung buchstabe buchung budget dame darstellung
+datensatz debatte decke definition dienstleistung differenz dokument dokumentation druck drucker durchführung
+durchschnitt eigenschaft eigentümer eignung eindruck einfluss eingabe einheit einkauf einkommen einladung einleitung
+einnahme einrichtung einsatz einschränkung einstieg eintrag einverständnis einwohner einzelheit empfang empfehlung
+energie entscheidung entschuldigung entwurf ereignis erfahrung erfassung erfolg erfüllung ergänzung erhöhung
+erinnerung erkenntnis erklärung erlaubnis erläuterung ermittlung ersatz erstellung erwartung erweiterung erzeugung
+fähigkeit fahrrad faktor fehlermeldung feier feiertag fernseher fertigung filiale finanzen flughafen formular
+forschung fortschritt foto freizeit frist funktion gebühr geburtstag gedanke gefahr gefühl gegenstand gegenteil
+gegenwart gehalt geheimnis genehmigung gerät gericht geschichte geschwindigkeit gesicht gespräch gesundheit getränk
+gewinn gewohnheit gleichung grafik grundlage gültigkeit gutachten haftung haltung handbuch handlung handy hauptsache
+haushalt heimat herausforderung hersteller herstellung hinweis hintergrund hobby höhe idee industrie information
+ingenieur inhaber initiative inland insel instanz interesse investition jahrhundert jahreszeit kalender kapitel
+kategorie kenntnis kennung kennzahl kennzeichen kette klärung klick knoten kollege kollegin kombination kommentar
+kommunikation konferenz konflikt konto kontrolle konzept kopie korrektur kraftstoff krankheit kreditkarte kritik
+küche kündigung kunst laden lage länge lastschrift laufwerk leiter leitung leser lieferadresse lieferdatum
+lieferzeit lizenz löschung lösung lücke macht mahnung mangel mappe marke maßnahme medien mehrheit meinung meldung
+mengeneinheit menü merkmal methode minute mitarbeiter mitarbeiterin mitglied mitteilung möbel modell möglichkeit
+moment motor müll muster nachfrage nachname nachricht nachteil nachweis nähe nebenkosten netto netz netzwerk
+niederlassung niveau norm not notfall notiz nutzer nutzerin nutzung oberfläche objekt öffnung ordner ordnung
+organisation orientierung partner partnerin pause pflege pflicht phase plattform position praxis preisliste priorität
+problem produkt produktion profil programm protokoll prozess prüfung qualität quittung rabatt rahmen rang reaktion
+realität rechner rechnungsnummer regelung region regierung reihenfolge reparatur restaurant richtung risiko rolle
+rückgabe rückmeldung rücksicht rückstand ruf sachbearbeiter sachbearbeiterin sammlung schaden schalter schicht
+schlüssel schluss schreiben schutz schwierigkeit sicherheit sicherung sicht sinn situation sitzung skizze sorge
+spalte speicher speicherung sperre spur staat stamm stammdaten startseite station status stellung steuer steuerung
+stichwort stimme stimmung störung strafe strom struktur student studentin studium stufe summe system tabelle
+tagesordnung tarif tastatur taste tätigkeit technik teilnehmer teilnehmerin telefon temperatur test thema tipp titel
+toleranz typ übergabe überblick übersicht übertragung überweisung uhrzeit umfang umgebung umsatz umstand umwelt umzug
+unfall unterlagen unternehmen unterricht unterschied unterschrift unterstützung untersuchung urlaub ursache ursprung
+variable variante verantwortung verarbeitung verbesserung verbrauch verein vereinbarung verfahren verfügbarkeit
+verfügung vergleich verhalten verhältnis verkäufer verkäuferin verlauf verletzung verlust vermerk vermögen version
+verspätung verständnis versuch vertrag vertreter vertreterin vertrieb verwendung verzögerung vollmacht voraussetzung
+vorbereitung vorgabe vorgang vorgänger vorgesetzte vorhaben vorlage vorname vorschlag vorschrift vorsicht vorstand
+vorteil vorwahl vorwurf wahrheit währung wartung wechsel weise werbung werkzeug wettbewerb widerspruch wirkung
+wirtschaft wohnung wunsch zahlung zeichen zeile zeitpunkt zeitraum zeitung zentrale zertifikat zettel zeuge ziffer
+zinsen zugang zugriff zukunft zulassung zusammenarbeit zusammenhang zuschlag zustand zuständigkeit zustimmung zweck
+zweifel überblick ziel zielgruppe anliegen anbieter auftraggeber auftragnehmer dienstleister lieferumfang
+vertragspartner geschäftsführer geschäftsführung geschäftsführerin inhaberin vorstandsvorsitzende kundschaft
+kundenservice kundendienst support hotline ansprechperson verantwortliche zuständige rückfrage nachfrage
+größe gewichtung breite tiefe anfang mitte schluss beginn rückseite vorderseite
+
+# nouns: IT and software
+anmeldedaten anwendungsfall benutzeroberfläche benutzername benutzerkonto kennwort passwort konfiguration laufzeit
+maske modul schaltfläche prüfsumme zeichenkette rückgabewert parameter verweis zeiger attribut fehlerbehandlung
+warnung validierung anfrage upload download freigabe testfall testdaten quellcode programmierung entwickler
+entwicklerin softwareentwicklung anwendungsserver datenbankzugriff abfragesprache schnittstellenbeschreibung
+dateiname dateipfad pfad endung erweiterung zeitstempel zeitzone zeichensatz kodierung verschlüsselung
+authentifizierung autorisierung sitzungsdaten zwischenspeicher speicherplatz arbeitsspeicher festplatte rechenzentrum
+bereitstellungsumgebung testumgebung produktivumgebung entwicklungsumgebung fehlersuche fehlerbericht ticket
+anforderungsanalyse lastenheft pflichtenheft spezifikation architektur komponente baustein ablaufdiagramm
+datenmodell datenfeld datentyp wertebereich standardwert vorgabewert pflichtfeld eingabefeld auswahlliste
+dropdown dialog fenster ansicht seite startseite menüpunkt symbolleiste statusleiste suchfeld suchergebnis filter
+sortierung seitenzahl übersichtsseite detailseite formularfeld schaltfläche hilfe hilfetext tooltip beschriftung
+überschrift zwischenüberschrift absatz aufzählung fußnote anlage beilage verzeichnisstruktur
+
+# nouns: everyday life, time, places, people
+apfel auge bein bauch brot butter ei eis fleisch gemüse obst milch zucker salz kuchen wein bier tee saft hemd hose
+jacke schuh kleid mantel tasche brille treppe flur garage ufer wiese blume gras sand mond wolke schnee gewitter nebel
+nachmittag vormittag wochenende feierabend januar februar märz april mai juni juli august september oktober november
+dezember frühling herbst jahreswechsel montag dienstag mittwoch donnerstag freitag samstag sonntag flugzeug lkw pkw
+taxi katze pferd kuh schwein maus bruder schwester oma opa onkel tante freundin nachbar nachbarin herr chefin gäste
+kinder eltern familie stadtteil bezirk landkreis bundesland hauptstadt innenstadt dorf gemeinde ortsteil postleitzahl
+hausnummer etage stockwerk eingang ausgang parkplatz gebäude halle lagerhalle werkstatt zentrallager
+
 # ── Fixed-kind context words the pattern detectors handle themselves ─────────
 de com org net io eu at ch uk us info biz example localhost lan local intern internal corp home invalid

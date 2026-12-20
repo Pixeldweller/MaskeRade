@@ -20,6 +20,7 @@ import com.intellij.openapi.util.SystemInfo;
 import com.intellij.util.execution.ParametersListUtil;
 import com.pixeldweller.maskerade.mirror.FileChange;
 import com.pixeldweller.maskerade.mirror.Git;
+import com.pixeldweller.maskerade.mirror.HandAdjustments;
 import com.pixeldweller.maskerade.mirror.MirrorBuilder;
 import com.pixeldweller.maskerade.mirror.MirrorCoverage;
 import com.pixeldweller.maskerade.mirror.MirrorOptions;
@@ -143,6 +144,23 @@ public final class MirrorService implements Disposable {
         return new ResidueFinder(terms(), commonWords());
     }
 
+    /**
+     * The hand adjustments kept in this project's mirror. Stored in the IDE's config folder (denied to the agent),
+     * not in the mirror: they hold the versions from before the adjustment.
+     */
+    public HandAdjustments handAdjustments() throws IOException {
+        return HandAdjustments.load(Path.of(PathManager.getConfigPath(), "maskerade", "adjustments", project.getLocationHash()));
+    }
+
+    /** Number of kept hand adjustments, 0 when they cannot be read. */
+    public int handAdjustmentCount() {
+        try {
+            return handAdjustments().size();
+        } catch (IOException e) {
+            return 0;
+        }
+    }
+
     public MirrorOptions options() {
         var s = settings();
         var deny = new ArrayList<Path>();
@@ -248,6 +266,7 @@ public final class MirrorService implements Disposable {
                     report = new MirrorBuilder(projectRoot(), target, engine(), residueFinder(), options())
                             .cancelledBy(indicator::isCanceled)
                             .progressTo(indicator::setText2)
+                            .handAdjustments(handAdjustments())
                             .build();
                     if (settings().buildAfterCreate) {
                         indicator.setText2("Building the mirror (offline)");
@@ -331,7 +350,8 @@ public final class MirrorService implements Disposable {
         }
         ApplicationManager.getApplication().executeOnPooledThread(() -> {
             try {
-                pendingChanges = new UnveilCollector(projectRoot(), mirrorPath(), engine(), residueFinder(), options()).collect().size();
+                pendingChanges = new UnveilCollector(projectRoot(), mirrorPath(), engine(), residueFinder(), options())
+                        .handAdjustments(handAdjustments()).collect().size();
             } catch (IOException | RuntimeException e) {
                 pendingChanges = -1;
             }
@@ -369,6 +389,7 @@ public final class MirrorService implements Disposable {
                     result = new MirrorCoverage(projectRoot(), mirrorPath(), engine(), residueFinder(), options())
                             .cancelledBy(indicator::isCanceled)
                             .progressTo(indicator::setText2)
+                            .handAdjustments(handAdjustments())
                             .analyze();
                 } catch (IOException e) {
                     throw new RuntimeException(e.getMessage(), e);
@@ -429,13 +450,15 @@ public final class MirrorService implements Disposable {
                 try {
                     var options = options();
                     indicator.setText2("Checking the original again");
+                    var adjustments = handAdjustments();
                     var fresh = new MirrorCoverage(projectRoot(), mirrorPath(), engine(), residueFinder(), options)
-                            .cancelledBy(indicator::isCanceled).analyze();
+                            .cancelledBy(indicator::isCanceled).handAdjustments(adjustments).analyze();
                     var files = MirrorCoverage.filesToFill(fresh, chosenPaths);
                     requested = files.size();
                     report = new MirrorBuilder(projectRoot(), mirrorPath(), engine(), residueFinder(), options)
                             .cancelledBy(indicator::isCanceled)
                             .progressTo(indicator::setText2)
+                            .handAdjustments(adjustments)
                             .fill(files);
                     var d = data();
                     for (var b : report.binaries) {
@@ -493,6 +516,7 @@ public final class MirrorService implements Disposable {
                 try {
                     changes = new UnveilCollector(projectRoot(), mirrorPath(), engine(), residueFinder(), options())
                             .cancelledBy(indicator::isCanceled)
+                            .handAdjustments(handAdjustments())
                             .collect();
                     pendingChanges = changes.size();
                 } catch (IOException e) {
@@ -518,12 +542,95 @@ public final class MirrorService implements Disposable {
         }.queue();
     }
 
+    /**
+     * Keeps changes made in the mirror by hand (e.g. traces of the project removed): the files as they are in the
+     * mirror become its baseline — not unveiled, not shown when comparing, applied again on "Refresh Baseline" — and
+     * the earlier versions leave the mirror's git history.
+     *
+     * @return false when the user cancelled
+     */
+    public boolean keepInMirror(List<FileChange> chosen) {
+        if (!hasMirror() || busy || chosen.isEmpty()) return false;
+        var leaks = chosen.stream().filter(c -> c.warnings.stream().anyMatch(w -> w.startsWith("LEAK"))).map(FileChange::displayPath).toList();
+        var message = new StringBuilder("These files stay in the mirror exactly as they are now, as part of its baseline:\n\n");
+        chosen.stream().limit(15).forEach(c -> message.append("  ").append(c.kind.name().toLowerCase(Locale.ROOT)).append("  ")
+                .append(c.displayPath()).append('\n'));
+        if (chosen.size() > 15) message.append("  … and ").append(chosen.size() - 15).append(" more\n");
+        message.append("\nThey are not unveiled into the original and no longer show up when comparing; \"Refresh Baseline\" ")
+                .append("applies them again. The whole file counts — a change of the model in the same file is kept along ")
+                .append("with yours, so unveil that first.\n\nThe earlier versions are removed from the mirror's git history ")
+                .append("and kept only in the IDE's config folder.");
+        if (!leaks.isEmpty()) {
+            message.append("\n\nWARNING — these files contain real terms, the agent would read them:\n  ").append(String.join("\n  ", leaks));
+        }
+        if (Messages.showYesNoDialog(project, message + "\n\nKeep them?", "MaskeRade: Keep in Mirror",
+                leaks.isEmpty() ? Messages.getQuestionIcon() : Messages.getWarningIcon()) != Messages.YES) {
+            return false;
+        }
+        var paths = new ArrayList<String>();
+        for (var c : chosen) {
+            if (c.veiledOldPath != null && !c.veiledOldPath.equals(c.veiledPath)) paths.add(c.veiledOldPath);
+            paths.add(c.veiledPath);
+        }
+        saveAllDocuments();
+        busy = true;
+        fireChanged();
+        new Task.Backgroundable(project, "MaskeRade: keeping hand adjustments in the mirror", false) {
+            MirrorReport report;
+
+            @Override
+            public void run(@NotNull ProgressIndicator indicator) {
+                try {
+                    report = new MirrorBuilder(projectRoot(), mirrorPath(), engine(), residueFinder(), options())
+                            .progressTo(indicator::setText2)
+                            .handAdjustments(handAdjustments())
+                            .keep(paths);
+                    var d = data();
+                    var confirmed = new HashSet<>(d.confirmedResidues);
+                    d.released = d.released && report.residues.stream().allMatch(r -> confirmed.contains(r.key()));
+                    var last = lastReport;
+                    if (last != null) {
+                        last.residues.addAll(report.residues);
+                        report.warnings.forEach(w -> last.warnings.add("(kept) " + w));
+                    }
+                } catch (IOException e) {
+                    throw new RuntimeException(e.getMessage(), e);
+                }
+            }
+
+            @Override
+            public void onSuccess() {
+                notifyUser("Kept in the mirror", chosen.size() + " file(s) are part of the mirror's baseline now; "
+                                + handAdjustmentCount() + " hand adjustment(s) in all."
+                                + (report.warnings.isEmpty() ? "" : " " + String.join(" ", report.warnings))
+                                + (data().released ? "" : " Real terms in the kept files — confirm the residues first."),
+                        report.warnings.isEmpty() && data().released ? NotificationType.INFORMATION : NotificationType.WARNING);
+            }
+
+            @Override
+            public void onThrowable(@NotNull Throwable error) {
+                notifyUser("Not kept", MirrorService.describe(error), NotificationType.ERROR);
+            }
+
+            @Override
+            public void onFinished() {
+                busy = false;
+                refreshStatus();
+            }
+        }.queue();
+        return true;
+    }
+
     // ── delete / open ───────────────────────────────────────────────────────────
 
     public void deleteMirror() {
         var path = mirrorPath();
         if (path == null) return;
         var warning = pendingChanges > 0 ? "\n\nThe model changed " + pendingChanges + " file(s) that were not unveiled yet." : "";
+        int adjusted = handAdjustmentCount();
+        if (adjusted > 0) {
+            warning += "\n\nYour " + adjusted + " hand adjustment(s) stay saved and are applied to the next mirror.";
+        }
         if (Messages.showYesNoDialog(project, "Delete the mirror " + path + "?" + warning, "MaskeRade",
                 Messages.getQuestionIcon()) != Messages.YES) {
             return;

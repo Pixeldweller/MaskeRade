@@ -123,7 +123,7 @@ public final class ProjectScanner {
         input.overrideNames = overrides;
         input.vocabulary = vocabulary;
         input.context = context(project, base);
-        input.commonWord = CommonWords.with(settings.exceptionWordList());
+        input.commonWord = CommonWords.forScan(settings.exceptionWordList());
         input.ignoredKeys = Set.copyOf(store.data(project).ignored);
         input.existingTerms = store.terms(project);
         input.cancelled = indicator::isCanceled;

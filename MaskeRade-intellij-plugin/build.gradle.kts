@@ -4,7 +4,7 @@ plugins {
 }
 
 group = "com.pixeldweller"
-version = "0.4"
+version = "0.4.1"
 
 repositories {
     // JUnit 4 is needed at test runtime by the IntelliJ test class loader; it is taken from the local Maven repository
@@ -45,7 +45,11 @@ intellijPlatform {
         }
 
         changeNotes = """
-            0.4: "Missing Files…": every file of the original that is not in the mirror, with the reason (which
+            0.4.1: "Keep in Mirror…" in Unveil Changes: changes made in the mirror by hand (traces removed) become its
+            baseline — not unveiled, not shown when comparing, applied again on "Refresh Baseline" (a file whose
+            adjustment no longer fits is left out, never shown unadjusted). The earlier versions are removed from the
+            mirror's git history; the agent could read them with git diff before.<br/>
+            0.4:"Missing Files…": every file of the original that is not in the mirror, with the reason (which
             exclusion rule, binary, size limit, not reversible, not readable, link, deleted in the mirror, new) and a
             summary by reason; "Fill In Selected" veils chosen files into the existing mirror and adds them to its
             baseline without touching the agent's changes. Exclusion rules starting with '!' take a path back in, even

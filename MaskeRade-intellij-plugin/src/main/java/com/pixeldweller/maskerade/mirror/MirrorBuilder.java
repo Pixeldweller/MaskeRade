@@ -50,6 +50,7 @@ public final class MirrorBuilder {
     private final MirrorOptions options;
     private BooleanSupplier cancelled = () -> false;
     private Consumer<String> progress = s -> {};
+    private HandAdjustments adjustments = HandAdjustments.none();
 
     public MirrorBuilder(Path original, Path mirror, VeilEngine engine, ResidueFinder residueFinder, MirrorOptions options) {
         this.original = original.toAbsolutePath().normalize();
@@ -66,6 +67,12 @@ public final class MirrorBuilder {
 
     public MirrorBuilder progressTo(Consumer<String> progress) {
         this.progress = progress;
+        return this;
+    }
+
+    /** The user's hand adjustments: applied again on {@link #build}, updated by {@link #fill} and {@link #keep}. */
+    public MirrorBuilder handAdjustments(HandAdjustments adjustments) {
+        this.adjustments = adjustments;
         return this;
     }
 
@@ -91,6 +98,8 @@ public final class MirrorBuilder {
         }
 
         if (options.writeGuards()) writeGuards(report);
+        // before the first commit: the pure veil of an adjusted file must never be part of the mirror's history
+        if (!adjustments.isEmpty()) applyAdjustments(report);
         if (options.initGit()) {
             progress.accept("Creating the baseline commit");
             new Git(mirror).initWithBaseline();
@@ -194,6 +203,15 @@ public final class MirrorBuilder {
                 report.warnings.add("The agent has committed in the mirror: the filled files are part of the baseline tag "
                         + "(\"Unveil Changes…\" ignores them), but git status in the mirror lists them as untracked.");
             }
+            // a file removed by hand and filled in again is no longer removed
+            boolean changed = false;
+            for (var p : written) {
+                if (adjustments.get(p) != null) {
+                    adjustments.remove(p);
+                    changed = true;
+                }
+            }
+            if (changed) adjustments.save();
         }
         if (!residueFinder.isEmpty()) {
             progress.accept("Searching the filled files for residues");
@@ -201,6 +219,126 @@ public final class MirrorBuilder {
         }
         report.millis = System.currentTimeMillis() - started;
         return report;
+    }
+
+    // ── hand adjustments ────────────────────────────────────────────────────────
+
+    /**
+     * Keeps what the user changed in the mirror by hand: the working-tree state of these files (changed, added or
+     * deleted) becomes the baseline, and the pure veil goes to {@link HandAdjustments} — out of the mirror, its git
+     * history included. The adjustments are not unveiled into the original and "Refresh Baseline" applies them again.
+     *
+     * @param veiledPaths files of the mirror, relative, '/'-separated
+     */
+    public MirrorReport keep(List<String> veiledPaths) throws IOException {
+        long started = System.currentTimeMillis();
+        var report = new MirrorReport();
+        report.mirrorPath = mirror.toString();
+        var git = new Git(mirror);
+        if (!git.hasBaseline()) throw new IOException("No mirror baseline in " + mirror);
+        var baseline = new java.util.TreeMap<String, String>(String.CASE_INSENSITIVE_ORDER);
+        baseline.putAll(git.baselineBlobs());
+        var paths = new ArrayList<String>();
+        for (var p : veiledPaths) {
+            if (p.startsWith(GUARD_DIR + "/")) {
+                report.warnings.add(p + ": MaskeRade's own guard files are written anew with every mirror — not kept");
+                continue;
+            }
+            var file = mirror.resolve(p);
+            byte[] kept = Files.isRegularFile(file) ? Files.readAllBytes(file) : null;
+            var prior = adjustments.get(p);
+            byte[] veil;
+            String originalPath;
+            if (prior != null && prior.matches(baseline.get(p))) {
+                veil = prior.veil();
+                originalPath = prior.original();
+            } else {
+                var blob = baseline.get(p);
+                veil = blob == null ? null : git.blob(blob);
+                originalPath = engine.unveilPath(p);
+            }
+            adjustments.put(p, originalPath, veil, kept);
+            paths.add(p);
+            if (kept != null) {
+                for (var hit : TextCodec.isBinary(p, kept) ? residueFinder.findInBytes(kept)
+                        : residueFinder.findInText(TextCodec.decode(kept).text())) {
+                    report.residues.add(new MirrorReport.Residue(p, hit));
+                }
+            }
+        }
+        // the store first: once the baseline moves, the pure veil exists nowhere else
+        adjustments.save();
+        progress.accept("Taking " + paths.size() + " file(s) into the baseline");
+        if (!git.keepInBaseline(paths)) {
+            report.warnings.add("The agent has committed in the mirror: its commits still carry the earlier versions in their "
+                    + "history (git log -p). Unveil its changes and use \"Refresh Baseline\" to get rid of them.");
+        }
+        report.millis = System.currentTimeMillis() - started;
+        return report;
+    }
+
+    /**
+     * Applies the kept hand adjustments to the freshly veiled files, before anything is committed. An adjustment
+     * that no longer fits — the original changed in the same place — leaves the file out of the mirror: what was
+     * removed by hand must not come back unnoticed. The store is brought up to date with the new veil.
+     */
+    private void applyAdjustments(MirrorReport report) throws IOException {
+        progress.accept("Applying " + adjustments.size() + " hand adjustment(s)");
+        for (var a : adjustments.all()) {
+            adjustments.remove(a.path());
+            var path = engine.veilPath(a.original());
+            var file = mirror.resolve(path);
+            byte[] veil = Files.isRegularFile(file) ? Files.readAllBytes(file) : null;
+            switch (a.kind()) {
+                case CHANGED -> {
+                    if (veil == null) {
+                        report.adjustments.add(a.original() + ": no longer in the mirror (deleted in the original or left "
+                                + "out) — the hand adjustment is dropped");
+                        continue;
+                    }
+                    var merged = Arrays.equals(veil, a.veil()) ? a.kept() : Merge3.merge(a.veil(), veil, a.kept());
+                    if (merged == null) {
+                        delete(file);
+                        adjustments.put(path, a.original(), veil, null);
+                        report.irreversible.add(new MirrorReport.Irreversible(a.original(), "your hand adjustment no longer "
+                                + "fits — the original changed in the same place. Left out of the mirror so that nothing you "
+                                + "removed comes back: fill it in (\"Missing Files…\"), adjust it again and keep it"));
+                        continue;
+                    }
+                    write(file, merged);
+                    adjustments.put(path, a.original(), veil, merged);
+                    report.adjustmentsApplied++;
+                }
+                case REMOVED -> {
+                    if (veil == null) continue; // gone from the original as well
+                    delete(file);
+                    adjustments.put(path, a.original(), veil, null);
+                    report.adjustmentsApplied++;
+                }
+                case ADDED -> {
+                    if (veil != null) {
+                        report.adjustments.add(path + ": the original now has a file there — the file you added by hand "
+                                + "is dropped");
+                        continue;
+                    }
+                    write(file, a.kept());
+                    adjustments.put(path, a.original(), null, a.kept());
+                    report.adjustmentsApplied++;
+                }
+            }
+        }
+        adjustments.save();
+    }
+
+    /** Deletes a file of the mirror and the folders it leaves empty. */
+    private void delete(Path file) throws IOException {
+        Files.deleteIfExists(file);
+        for (var dir = file.getParent(); dir != null && !dir.equals(mirror) && dir.startsWith(mirror); dir = dir.getParent()) {
+            try (var s = Files.list(dir)) {
+                if (s.findAny().isPresent()) break;
+            }
+            Files.delete(dir);
+        }
     }
 
     /** Veils one text file; null (and an entry in the report) when it is not reversible byte for byte. */

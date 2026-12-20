@@ -25,6 +25,7 @@ import com.intellij.ui.table.JBTable;
 import com.intellij.util.ui.FormBuilder;
 import com.intellij.util.ui.JBUI;
 import com.pixeldweller.maskerade.mirror.FolderDiff;
+import com.pixeldweller.maskerade.mirror.HandAdjustments;
 import com.pixeldweller.maskerade.mirror.UnifiedDiff;
 import com.pixeldweller.maskerade.settings.MaskeRadeSettings;
 import com.pixeldweller.maskerade.util.Globs;
@@ -55,6 +56,8 @@ public final class FolderDiffDialog extends DialogWrapper {
     private final JBCheckBox unveilRight = new JBCheckBox("Right folder is veiled — unveil it first");
     private final JBCheckBox ignoreMissing = new JBCheckBox("Ignore files missing on the right (exports leave binary / compact files out)");
     private final JBCheckBox compact = new JBCheckBox("Compact: skip hidden files (except .gitignore), build output, lock files");
+    private final JBCheckBox ignoreAdjustments = new JBCheckBox(
+            "Ignore my hand adjustments kept in the mirror (\"Keep in Mirror\") — right side = the mirror", true);
     private final JBCheckBox exactLineEndings = new JBCheckBox(
             "Exact line endings in the patch (CRLF kept — for git apply with core.autocrlf=false)");
     private final JBLabel summary = new JBLabel("Choose two folders and press Compare.");
@@ -94,6 +97,7 @@ public final class FolderDiffDialog extends DialogWrapper {
                 .addComponentToRightColumn(unveilRight)
                 .addComponentToRightColumn(ignoreMissing)
                 .addComponentToRightColumn(compact)
+                .addComponentToRightColumn(ignoreAdjustments)
                 .addComponentToRightColumn(exactLineEndings)
                 .addComponent(summary)
                 .getPanel();
@@ -147,11 +151,23 @@ public final class FolderDiffDialog extends DialogWrapper {
         }
         var settings = MaskeRadeSettings.getInstance(project).getState();
         var globs = Globs.withDefaults(settings.excludeGlobList(), compact.isSelected());
+        var mirror = service.mirrorPath();
+        boolean rightIsMirror = mirror != null && rightPath.toAbsolutePath().normalize().equals(mirror.toAbsolutePath().normalize());
+        HandAdjustments adjustments = null;
+        if (ignoreAdjustments.isSelected() && rightIsMirror && unveilRight.isSelected()) {
+            try {
+                adjustments = service.handAdjustments();
+            } catch (IOException e) {
+                Messages.showErrorDialog(getContentPanel(), "The hand adjustments cannot be read: " + e.getMessage(), "MaskeRade");
+                return;
+            }
+        }
         var diff = new FolderDiff(
                 new FolderDiff.Side(leftPath, unveilLeft.isSelected() ? engine : null),
                 new FolderDiff.Side(rightPath, unveilRight.isSelected() ? engine : null),
                 globs, service.residueFinder())
                 .ignoreMissingOnRight(ignoreMissing.isSelected())
+                .withAdjustmentsOnRight(adjustments)
                 .skipLargerThan(settings.maxFileSizeBytes());
         summary.setText("Comparing…");
         new Task.Backgroundable(project, "MaskeRade: comparing folders", true) {

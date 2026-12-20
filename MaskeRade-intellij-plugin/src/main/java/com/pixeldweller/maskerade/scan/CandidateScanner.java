@@ -54,7 +54,7 @@ public final class CandidateScanner {
         /** Identifiers that override or implement a library method (from PSI); never candidates. */
         public Set<String> overrideNames = Set.of();
         public Context context = Context.empty();
-        public Predicate<String> commonWord = CommonWords.builtIn();
+        public Predicate<String> commonWord = CommonWords.forScan(List.of());
         public Set<String> ignoredKeys = Set.of();
         public List<Term> existingTerms = List.of();
         public BooleanSupplier cancelled = () -> false;
@@ -371,7 +371,9 @@ public final class CandidateScanner {
                     if (seg.code()) {
                         s.identifier = true;
                     } else {
-                        if (Words.caseOf(part) == Words.Case.CAPITAL && partStart == 0 && !sentenceStart(text, tokenStart)) {
+                        // German capitalizes every noun: there a capital letter says nothing about a name
+                        if (Words.caseOf(part) == Words.Case.CAPITAL && partStart == 0 && !sentenceStart(text, tokenStart)
+                                && !cache.german()) {
                             s.properNoun = true;
                         }
                         var marker = cache.marker();
@@ -398,6 +400,7 @@ public final class CandidateScanner {
         private String text;
         private TermKind marker;
         private boolean markerDone;
+        private Boolean german;
         private Contracts.Line contracts;
 
         LineCache(String path, LineIndex lines) {
@@ -410,7 +413,13 @@ public final class CandidateScanner {
             this.line = line;
             text = lines.lineText(line);
             markerDone = false;
+            german = null;
             contracts = null;
+        }
+
+        boolean german() {
+            if (german == null) german = isGerman(text);
+            return german;
         }
 
         TermKind marker() {
@@ -448,15 +457,38 @@ public final class CandidateScanner {
         return null;
     }
 
-    /** At the start of a sentence a capital letter says nothing. */
-    private static boolean sentenceStart(String text, int index) {
+    /**
+     * German function words that hardly occur in English prose. One of them makes a line German: there every noun
+     * is capitalized, so the capital letter is no hint at a name.
+     */
+    private static final Set<String> GERMAN_FUNCTION_WORDS = Set.of(
+            "und", "oder", "aber", "nicht", "ist", "sind", "wird", "werden", "wurde", "wurden", "hat", "haben", "kann",
+            "können", "soll", "sollen", "muss", "müssen", "der", "die", "das", "dem", "den", "des", "ein", "eine",
+            "einen", "einem", "einer", "eines", "für", "fuer", "mit", "auf", "von", "vom", "zum", "zur", "bei", "nach",
+            "aus", "wie", "auch", "sich", "dass", "über", "ueber", "unter", "durch", "wenn", "noch", "nur", "als",
+            "im", "zu", "diese", "dieser", "dieses", "keine", "kein", "wir", "sie", "ich");
+    private static final Pattern LETTERS = Pattern.compile("\\p{L}+");
+
+    static boolean isGerman(String line) {
+        var m = LETTERS.matcher(line);
+        while (m.find()) {
+            if (GERMAN_FUNCTION_WORDS.contains(m.group().toLowerCase(Locale.ROOT))) return true;
+        }
+        return false;
+    }
+
+    /** At the start of a sentence — or of a value, a comment, a list item — a capital letter says nothing. */
+    static boolean sentenceStart(String text, int index) {
         int i = index - 1;
         while (i >= 0 && (text.charAt(i) == ' ' || text.charAt(i) == '\t')) i--;
         if (i < 0) return true;
         char c = text.charAt(i);
         if (c == '\n' || c == '\r' || c == '.' || c == '!' || c == '?' || c == '#' || c == '>') return true;
-        // "* Text" in Javadoc, "- item" in Markdown
-        return (c == '*' || c == '-') && (i == 0 || Character.isWhitespace(text.charAt(i - 1)));
+        // "key: Text" (YAML), "key=Text" (properties), "// Text", "a; Text", "| Text |", „Text“, »Text«
+        // (not after ASCII quotes or brackets: in English prose a capital there usually is a name)
+        if (":=/;|„‚»«*".indexOf(c) >= 0) return true;
+        // "- item" in Markdown
+        return c == '-' && (i == 0 || Character.isWhitespace(text.charAt(i - 1)));
     }
 
     private static Set<String> regexOverrides(Document doc) {

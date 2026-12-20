@@ -34,6 +34,7 @@ public final class UnveilCollector {
     private final ResidueFinder realTerms;
     private final Globs globs;
     private BooleanSupplier cancelled = () -> false;
+    private HandAdjustments adjustments = HandAdjustments.none();
 
     public UnveilCollector(Path original, Path mirror, VeilEngine engine, ResidueFinder realTerms, MirrorOptions options) {
         this.original = original;
@@ -45,6 +46,15 @@ public final class UnveilCollector {
 
     public UnveilCollector cancelledBy(BooleanSupplier cancelled) {
         this.cancelled = cancelled;
+        return this;
+    }
+
+    /**
+     * The user's hand adjustments, part of the baseline: a model's change to an adjusted file is unveiled without
+     * the adjustment, so that only the model's change reaches the original.
+     */
+    public UnveilCollector handAdjustments(HandAdjustments adjustments) {
+        this.adjustments = adjustments;
         return this;
     }
 
@@ -142,24 +152,58 @@ public final class UnveilCollector {
         boolean binary = (oldVeiled != null && TextCodec.isBinary(veiledPath, oldVeiled))
                 || (newVeiled != null && TextCodec.isBinary(veiledPath, newVeiled));
         var warnings = new ArrayList<String>();
+
+        // a file adjusted by hand: the original corresponds to the pure veil, the model's change is taken without
+        // the adjustment
+        byte[] baseVeiled = oldVeiled;
+        byte[] resultVeiled = newVeiled;
+        var adjustment = adjustment(veiledOldPath != null ? veiledOldPath : veiledPath, baseline, warnings);
+        if (adjustment != null) {
+            switch (adjustment.kind()) {
+                case CHANGED -> {
+                    baseVeiled = adjustment.veil();
+                    if (newVeiled != null) {
+                        var without = binary ? null : adjustment.without(newVeiled);
+                        if (without != null) {
+                            resultVeiled = without;
+                        } else {
+                            baseVeiled = oldVeiled;
+                            warnings.add(binary ? "binary file you adjusted by hand: the model's version contains your adjustment"
+                                    : "the model changed lines next to your hand adjustment — its version still contains the "
+                                    + "adjustment; take only the model's change in the merge");
+                        }
+                    }
+                }
+                case REMOVED -> warnings.add("you removed this file from the mirror by hand (\"Keep in Mirror\") — the model "
+                        + "created it again");
+                case ADDED -> warnings.add("you added this file to the mirror by hand — it is not in the original");
+            }
+        }
+
         byte[] base = null;
         byte[] result = null;
         java.nio.charset.Charset charset = null;
         if (binary) {
-            base = oldVeiled;
+            base = baseVeiled;
             result = newVeiled;
             if (newVeiled != null) warnings.add("binary file — copied unchanged, check it yourself");
         } else {
-            if (oldVeiled != null) {
-                var d = TextCodec.decode(oldVeiled);
+            if (baseVeiled != null) {
+                var d = TextCodec.decode(baseVeiled);
                 base = encode(d, engine.unveil(d.text()), warnings);
             }
             if (newVeiled != null) {
                 var d = TextCodec.decode(newVeiled);
                 charset = d.charset();
                 var unveiled = engine.unveil(d.text());
-                result = encode(d, unveiled, warnings);
                 checkModelOutput(d.text(), oldVeiled == null ? "" : TextCodec.decode(oldVeiled).text(), unveiled, warnings);
+                if (resultVeiled != newVeiled) {
+                    var r = TextCodec.decode(resultVeiled);
+                    charset = r.charset();
+                    result = encode(r, engine.unveil(r.text()), warnings);
+                } else {
+                    result = encode(d, unveiled, warnings);
+                }
             }
         }
         for (var hit : realTerms.findInText(veiledPath)) {
@@ -171,6 +215,17 @@ public final class UnveilCollector {
             change.warnings.add("target " + path + " already exists in the original");
         }
         return change;
+    }
+
+    /** The hand adjustment of a baseline path, if the baseline really holds it (a stale record is ignored). */
+    private HandAdjustments.Adjustment adjustment(String veiledPath, Map<String, String> baseline, List<String> warnings) {
+        var a = adjustments.get(veiledPath);
+        if (a == null) return null;
+        if (!a.matches(baseline.get(a.path()))) {
+            warnings.add("a hand adjustment is recorded for this file, but the mirror's baseline holds another version — ignored");
+            return null;
+        }
+        return a;
     }
 
     private static byte[] encode(TextCodec.Decoded d, String text, List<String> warnings) {

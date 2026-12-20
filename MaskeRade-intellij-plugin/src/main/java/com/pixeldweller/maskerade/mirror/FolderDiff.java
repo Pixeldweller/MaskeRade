@@ -73,6 +73,17 @@ public final class FolderDiff {
         return this;
     }
 
+    /**
+     * The right side is the mirror and these hand adjustments are part of it: they are not differences. An adjusted
+     * file is compared without its adjustment, files removed or added by hand are left out of the comparison.
+     */
+    public FolderDiff withAdjustmentsOnRight(HandAdjustments adjustments) {
+        this.adjustments = adjustments == null ? HandAdjustments.none() : adjustments;
+        return this;
+    }
+
+    private HandAdjustments adjustments = HandAdjustments.none();
+
     public Result compare() throws IOException {
         var warnings = new ArrayList<String>();
         tooLarge.clear();
@@ -88,18 +99,28 @@ public final class FolderDiff {
         var paths = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
         paths.addAll(l.keySet());
         paths.addAll(r.keySet());
+        var removedByHand = adjustments.removedOriginals();
         for (var path : paths) {
             if (cancelled.getAsBoolean()) throw new CancellationException();
             var lp = l.get(path);
             var rp = r.get(path);
-            if (lp != null && rp == null && ignoreMissingOnRight) {
+            if (lp != null && rp == null && (ignoreMissingOnRight || removedByHand.contains(path.toLowerCase(java.util.Locale.ROOT)))) {
                 ignored++;
                 continue;
             }
             byte[] lb = lp == null ? null : read(left, lp);
             byte[] rb = rp == null ? null : read(right, rp);
-            if (lb != null && rb != null && Arrays.equals(lb, rb)) continue;
             var fileWarnings = new ArrayList<String>();
+            var adjustment = rp == null ? null : adjustments.get(rp);
+            if (adjustment != null && adjustment.kind() == HandAdjustments.Kind.ADDED) {
+                if (Arrays.equals(rb, adjustment.kept())) continue;
+                fileWarnings.add("added to the mirror by hand, changed since");
+            } else if (adjustment != null && adjustment.kind() == HandAdjustments.Kind.CHANGED) {
+                var without = Arrays.equals(rb, adjustment.kept()) ? adjustment.veil() : adjustment.without(rb);
+                if (without != null) rb = without;
+                else fileWarnings.add("changed next to your hand adjustment — shown with the adjustment");
+            }
+            if (lb != null && rb != null && Arrays.equals(lb, rb)) continue;
             boolean binary = (lb != null && isBinaryForDiff(path, lb)) || (rb != null && isBinaryForDiff(path, rb));
             if (!binary) {
                 lb = lb == null ? null : unveil(left, lb, fileWarnings, "left");

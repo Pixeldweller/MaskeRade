@@ -49,6 +49,7 @@ file. The reasons come from a dry run of the mirror's own checks, so they are ex
 | not reversible | a placeholder already occurs in the original (collision), an encoding that cannot hold the placeholder, two files with the same veiled path | fix the veil list, then *Refresh Baseline* |
 | not readable / link | locked file, missing permission, cloud placeholder; symbolic links are never followed | — |
 | deleted in the mirror | in the baseline, deleted since — usually by the agent; shows up in *Unveil Changes…* | — |
+| removed from the mirror by hand | you removed it and kept that (*Keep in Mirror…*), or your hand adjustment no longer fitted on a refresh | *Fill In* brings the plain veiled version back |
 | not in the mirror yet | passes every check: created after the mirror was built, or the veil list changed since | *Fill In* |
 
 **Fill In Selected** veils the chosen files into the existing mirror and adds them to its baseline (a new commit on
@@ -56,6 +57,29 @@ top of it, built in a separate index): the agent's changes — staged or not —
 lost. Exclusion rules and the size limit do not apply to files chosen this way; a folder taken back in brings its
 new text files along, binary and too large files only when chosen themselves. New residues must be confirmed again.
 *Copy as Text* copies the whole list (with real names — keep it out of the mirror).
+
+## Hand adjustments in the mirror
+
+Traces the veil list does not cover — a ticket number, an office, a comment — can be removed in the mirror by hand
+(edit, delete or add files there). Then open *Unveil Changes…*, select **your** files and press **Keep in Mirror…**:
+
+- the files, as they are in the mirror now, become its baseline: they are not unveiled into the original and do not
+  show up as differences — neither in *Unveil Changes…* nor in *Compare Folders* (option *Ignore my hand
+  adjustments*, on by default when the right side is the mirror);
+- the versions from before the adjustment are **removed from the mirror's git** (the baseline becomes a commit
+  without history, reflogs expired, unreachable objects pruned). Before that, the agent could read what you removed
+  with `git diff` or `git show` — editing the mirror alone hides nothing;
+- MaskeRade keeps the plain veil and your version of each adjusted file in the IDE's config folder (denied to the
+  agent), and **Refresh Baseline** applies the adjustments again before the new mirror's first commit. If the
+  original changed in the same lines, the file is **left out** of the mirror (reported, listed under *Missing
+  Files…* as removed by hand) rather than bringing back what you removed: fill it in, adjust it again, keep it;
+- when the agent later changes an adjusted file, only its change is unveiled — your adjustment does not reach the
+  original. A change right next to the adjusted lines opens the three-way merge instead.
+
+The whole file counts: unveil the agent's changes to a file before keeping your own in it. Real terms in a kept file
+are reported as residues. To undo an adjustment, put the plain veiled text back into the mirror file (*Veil File
+(Preview)…* → *Copy to Clipboard*) and keep it again, or fill a removed file in. If the agent has already committed in the mirror, its commits still hold the earlier versions —
+unveil its work and refresh the baseline. And what the agent read before you adjusted the file, it has seen.
 
 ## Compare folders → patch
 
@@ -123,11 +147,17 @@ lower and in UPPER case (`QX.mVT`, `qx.mvt`, `QX.MVT`). Their placeholder then n
 
 Not a candidate: words from the JDK and the libraries on the classpath (collected during the scan), a built-in list
 of a few thousand everyday English/German words and programming terms (plus your own exceptions), and methods that
-override or implement library methods (`toString`, `run`, `compare` …).
+override or implement library methods (`toString`, `run`, `compare` …). For German the scanner also recognizes
+inflected forms of listed words and exceptions (*Lieferungen*, *neuen*, *geliefert*, *zugeordneten*, *Ergebnisse*,
+*fuer*). Compound words are not split (*Kundenauftrag* stays a candidate unless listed), and frequent surnames
+(*Fischer*, *Weber*, *Bauer* …) are never derived from an everyday word. Veiling and the residue search use the exact
+list only.
 
 The score rises for words that occur in many files, as a package prefix, next to `@author` / `GmbH` / `Ltd` /
 "customer", capitalized in prose, or matching a git author or the project name; it drops for short words and words
-only found in tests. Double-click opens the locations in the Find tool window; select candidates and
+only found in tests. A capital letter counts only mid-sentence in non-German prose: not at the start of a sentence, a
+line, a value (`key: Text`, `key=Text`), a comment (`// Text`) or a list item, and not in German lines (detected by
+words like *und*, *der*, *wird*, *für*), where every noun is capitalized. Double-click opens the locations in the Find tool window; select candidates and
 **Add to Veil List** or **Ignore**.
 
 ## Correctness checks
