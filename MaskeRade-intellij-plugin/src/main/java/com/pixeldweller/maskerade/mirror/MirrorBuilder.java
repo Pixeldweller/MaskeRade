@@ -348,15 +348,24 @@ public final class MirrorBuilder {
         var contracts = new ArrayList<MirrorReport.Contract>();
         var segments = SourceSplitter.split(rel, text);
         int[] count = {0};
+        // each line is evaluated once, however many replacements it has — a minified file is one huge line, and
+        // evaluating it again for every replacement made veiling quadratic
+        var lineStarts = lineStarts(text);
+        int[] cachedLine = {-1};
+        Contracts.Line[] cached = {null};
         var veiled = engine.veil(text, r -> {
             count[0]++;
             if (SourceSplitter.inComment(segments, r.start())) return; // comments do not change behaviour
-            int lineStart = text.lastIndexOf('\n', r.start() - 1) + 1;
-            int lineEnd = text.indexOf('\n', r.start());
-            var line = text.substring(lineStart, lineEnd < 0 ? text.length() : lineEnd);
-            var reason = Contracts.reasonFor(rel, line, r.start() - lineStart);
+            int line = lineIndex(lineStarts, r.start());
+            int lineStart = lineStarts[line];
+            if (line != cachedLine[0]) {
+                int lineEnd = line + 1 < lineStarts.length ? lineStarts[line + 1] - 1 : text.length();
+                cached[0] = Contracts.line(rel, text.substring(lineStart, lineEnd));
+                cachedLine[0] = line;
+            }
+            var reason = cached[0].reasonAt(r.start() - lineStart);
             if (reason != null) {
-                contracts.add(new MirrorReport.Contract(rel, TextCodec.lineOf(text, r.start()), r.from(), reason, isTest(rel)));
+                contracts.add(new MirrorReport.Contract(rel, line + 1, r.from(), reason, isTest(rel)));
             }
         });
         var unveiled = engine.unveil(veiled);
@@ -410,6 +419,22 @@ public final class MirrorBuilder {
         var became = TextCodec.snippet(roundTrip, i, Math.min(roundTrip.length(), i + 1));
         return new MirrorReport.Irreversible(rel, "line " + line + " does not unveil to itself: \"" + was + "\" would become \""
                 + became + "\"");
+    }
+
+    /** Start offsets of the lines ('\n'-separated). */
+    static int[] lineStarts(String text) {
+        int n = 1;
+        for (int i = 0; i < text.length(); i++) if (text.charAt(i) == '\n') n++;
+        var starts = new int[n];
+        int k = 1;
+        for (int i = 0; i < text.length(); i++) if (text.charAt(i) == '\n') starts[k++] = i + 1;
+        return starts;
+    }
+
+    /** 0-based line of an offset. */
+    static int lineIndex(int[] lineStarts, int offset) {
+        int pos = Arrays.binarySearch(lineStarts, offset);
+        return pos >= 0 ? pos : -pos - 2;
     }
 
     private static boolean isTest(String rel) {

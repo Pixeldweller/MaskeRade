@@ -4,7 +4,7 @@ plugins {
 }
 
 group = "com.pixeldweller"
-version = "0.4.1"
+version = "0.5"
 
 repositories {
     // JUnit 4 is needed at test runtime by the IntelliJ test class loader; it is taken from the local Maven repository
@@ -45,6 +45,17 @@ intellijPlatform {
         }
 
         changeNotes = """
+            0.5: Scanner and German texts: inflected forms of everyday words and exception words are recognized
+            (Lieferungen, neuen, geliefert, zugeordneten, Ergebnisse, fuer); a much larger German word list (frequent
+            surnames deliberately left out); no score for capital letters in German lines, where every noun is
+            capitalized, nor at the start of a value, comment or list item (key: Text, key=Text, // Text). Veiling and
+            the residue search keep the exact word list. Placeholders no longer run out on long veil lists: once the
+            built-in word lists are used up, pronounceable made-up words follow (before, every further term got the
+            same placeholder "Veiled" and could not be unveiled — search "Veiled", Ctrl+A, "Suggest Placeholder").
+            Veil list: search field (term, placeholder, kind, note; case and separators ignored; Ctrl+F) and sortable
+            columns. Much faster mirror with long veil lists and large or minified files: terms grouped by their first
+            letter, each line checked for contracts once (was quadratic on one-line files), residue search skips terms
+            that cannot occur in a file.<br/>
             0.4.1: "Keep in Mirror…" in Unveil Changes: changes made in the mirror by hand (traces removed) become its
             baseline — not unveiled, not shown when comparing, applied again on "Refresh Baseline" (a file whose
             adjustment no longer fits is left out, never shown unadjusted). The earlier versions are removed from the

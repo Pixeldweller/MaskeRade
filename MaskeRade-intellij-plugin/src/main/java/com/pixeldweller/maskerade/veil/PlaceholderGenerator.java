@@ -47,6 +47,21 @@ public final class PlaceholderGenerator {
             "Vela", "Lumen", "Kappa", "Nimbus", "Orbit", "Prisma", "Quanta", "Radix", "Sigma", "Tessera", "Umbra",
             "Vertex", "Zenit", "Aurum", "Borea", "Cirrus", "Delta", "Ferro", "Gamma", "Helix"};
 
+    /**
+     * Attempts that pick from the word lists above; after them the distinctive word is made up from syllables
+     * ({@link #madeUp}), so a large veil list never runs out of placeholders.
+     */
+    static final int LIST_ATTEMPTS = 100;
+    private static final int MAX_ATTEMPTS = 3000;
+
+    // syllables of made-up words: pronounceable, no digits, rarely a real word
+    private static final String[] ONSETS = {
+            "b", "d", "f", "g", "h", "k", "l", "m", "n", "p", "r", "s", "t", "v", "w", "br", "dr", "fr", "gr", "kl",
+            "kr", "pl", "st", "tr", "sch"};
+    private static final String[] VOWELS = {"a", "e", "i", "o", "u", "ei", "au", "ie"};
+    private static final String[] INNER_CODAS = {"", "", "", "n", "r", "l", "s"};
+    private static final String[] FINAL_CODAS = {"n", "r", "l", "s", "m", "k", "t", "nd", "rt", "lk", "ns", "rn", "st", "ld", "ng"};
+
     private final String seed;
 
     public PlaceholderGenerator(String seed) {
@@ -58,12 +73,13 @@ public final class PlaceholderGenerator {
      */
     public String suggest(TermKind kind, String real, Predicate<String> taken) {
         var wordCount = Math.max(1, Words.letterParts(real).size());
-        for (int attempt = 0; attempt < 500; attempt++) {
-            var candidate = candidate(kind, real, wordCount, attempt);
+        String candidate = null;
+        for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+            candidate = candidate(kind, real, wordCount, attempt);
             if (!taken.test(candidate)) return candidate;
         }
-        // lists exhausted: fall back to a numbered placeholder (still deterministic)
-        return kind.literal() ? "item" + Math.floorMod(index(kind, real, 0), 100_000) + ".example" : "Veiled";
+        // practically unreachable (millions of made-up words); the list check reports a shared placeholder
+        return candidate;
     }
 
     private String candidate(TermKind kind, String real, int wordCount, int attempt) {
@@ -80,42 +96,66 @@ public final class PlaceholderGenerator {
         };
     }
 
+    /** The distinctive word: from the list for the first attempts, then made up. */
+    private String distinctive(String[] list, String real, int attempt, int slot) {
+        return attempt < LIST_ATTEMPTS ? pick(list, real, attempt, slot) : madeUp(real, attempt, slot);
+    }
+
     private String person(String real, int wordCount, int attempt) {
-        if (wordCount == 1) return pick(LAST_NAMES, real, attempt, 0);
+        if (wordCount == 1) return distinctive(LAST_NAMES, real, attempt, 0);
         var words = new ArrayList<String>();
         for (int i = 0; i < wordCount - 1; i++) words.add(pick(FIRST_NAMES, real, attempt, i));
-        words.add(pick(LAST_NAMES, real, attempt, wordCount));
+        words.add(distinctive(LAST_NAMES, real, attempt, wordCount));
         return String.join(" ", words);
     }
 
     private String company(String real, int wordCount, int attempt) {
         var words = new ArrayList<String>();
-        words.add(pick(COMPANY_STEMS, real, attempt, 0));
+        words.add(distinctive(COMPANY_STEMS, real, attempt, 0));
         for (int i = 1; i < wordCount; i++) words.add(pick(COMPANY_WORDS, real, attempt, i));
         return String.join(" ", words);
     }
 
     private String words(String[] list, String real, int wordCount, int attempt) {
         var words = new ArrayList<String>();
-        for (int i = 0; i < wordCount; i++) words.add(pick(list, real, attempt, i));
+        for (int i = 0; i < wordCount; i++) words.add(distinctive(list, real, attempt, i));
         return String.join(" ", words);
     }
 
     private String username(String real, int attempt) {
         var first = pick(FIRST_NAMES, real, attempt, 0).toLowerCase(Locale.ROOT);
-        var last = pick(LAST_NAMES, real, attempt, 1).toLowerCase(Locale.ROOT);
+        var last = distinctive(LAST_NAMES, real, attempt, 1).toLowerCase(Locale.ROOT);
         return first.charAt(0) + last;
     }
 
     private String mail(String real, int attempt) {
         var first = pick(FIRST_NAMES, real, attempt, 0).toLowerCase(Locale.ROOT);
-        var last = pick(LAST_NAMES, real, attempt, 1).toLowerCase(Locale.ROOT);
+        var last = distinctive(LAST_NAMES, real, attempt, 1).toLowerCase(Locale.ROOT);
         return (real.matches("^[^@]\\..*") ? first.charAt(0) : first) + "." + last + "@example.org";
+    }
+
+    /** A capitalized made-up word of two or three syllables ("Kelvorn", "Bramisten") — deterministic. */
+    private String madeUp(String real, int attempt, int slot) {
+        long h = Hashes.sha256Long(seed + "|made-up|" + real.toLowerCase(Locale.ROOT) + "|" + slot + "|" + attempt);
+        var bits = new long[]{h};
+        int syllables = 2 + (int) next(bits, 3) / 2; // 2, 2, 3
+        var sb = new StringBuilder();
+        for (int i = 0; i < syllables; i++) {
+            sb.append(ONSETS[(int) next(bits, ONSETS.length)]).append(VOWELS[(int) next(bits, VOWELS.length)]);
+            sb.append(i == syllables - 1 ? FINAL_CODAS[(int) next(bits, FINAL_CODAS.length)] : INNER_CODAS[(int) next(bits, INNER_CODAS.length)]);
+        }
+        return Character.toUpperCase(sb.charAt(0)) + sb.substring(1);
+    }
+
+    private static long next(long[] bits, int bound) {
+        long v = Long.remainderUnsigned(bits[0], bound);
+        bits[0] = Long.divideUnsigned(bits[0], bound);
+        return v;
     }
 
     private String host(String real, int attempt) {
         var lower = real.toLowerCase(Locale.ROOT);
-        var stem = pick(CODENAMES, real, attempt, 0).toLowerCase(Locale.ROOT);
+        var stem = distinctive(CODENAMES, real, attempt, 0).toLowerCase(Locale.ROOT);
         int n = Math.floorMod(index(TermKind.HOST, real, attempt), 200) + 10;
         if (lower.matches("\\d{1,3}(\\.\\d{1,3}){3}")) {
             // documentation ranges (RFC 5737)

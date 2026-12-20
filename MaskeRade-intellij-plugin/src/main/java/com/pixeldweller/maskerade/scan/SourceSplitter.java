@@ -65,8 +65,14 @@ public final class SourceSplitter {
 
     /** Whether a position of a source file lies in a comment (never in non-code files). */
     public static boolean inComment(List<Segment> segments, int index) {
-        for (var s : segments) {
-            if (index >= s.start() && index < s.end()) return s.comment();
+        // segments are sorted and do not overlap: binary search (called once per replacement in large files)
+        int lo = 0, hi = segments.size() - 1;
+        while (lo <= hi) {
+            int mid = (lo + hi) >>> 1;
+            var s = segments.get(mid);
+            if (index < s.start()) hi = mid - 1;
+            else if (index >= s.end()) lo = mid + 1;
+            else return s.comment();
         }
         return false;
     }

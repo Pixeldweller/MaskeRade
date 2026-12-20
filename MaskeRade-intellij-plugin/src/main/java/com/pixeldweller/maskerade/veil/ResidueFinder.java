@@ -41,7 +41,11 @@ public final class ResidueFinder {
 
     public record Hit(Term term, String needle, Form form, int line, String snippet) {}
 
-    private record Needle(Term term, String text, Pattern exact, Pattern loose) {}
+    /**
+     * @param folded the needle's letters and digits, folded ({@link #folded}) — every hit, exact or loose, is a
+     *               substring of the folded text; null when that cannot be relied on (line break in the needle)
+     */
+    private record Needle(Term term, String text, Pattern exact, Pattern loose, String folded) {}
 
     private static final Pattern BASE64_TOKEN = Pattern.compile("[A-Za-z0-9+/_-]{8,}={0,2}");
     private static final Pattern UNICODE_ESCAPE = Pattern.compile("\\\\u([0-9a-fA-F]{4})");
@@ -82,7 +86,27 @@ public final class ResidueFinder {
                 loose = Pattern.compile("(?<![\\p{L}\\p{N}])" + Pattern.quote(alnum) + "(?![\\p{L}\\p{N}])", flags);
             }
         }
-        needles.add(new Needle(t, text, exact, loose));
+        var prefilter = text.indexOf('\n') < 0 && text.indexOf('\r') < 0 ? folded(alnum) : null;
+        needles.add(new Needle(t, text, exact, loose, prefilter));
+    }
+
+    /**
+     * Letters, digits and line breaks of a text, each folded the way case-insensitive matching compares characters.
+     * Every exact or loose hit of a needle lies in the text as letters/digits with at most single other characters
+     * between them — so the needle's folded letters are a substring of this. A cheap pre-check: with hundreds of
+     * terms, running two patterns per term over every file of the mirror took minutes.
+     */
+    static String folded(String text) {
+        var sb = new StringBuilder(text.length());
+        text.codePoints().forEach(cp -> {
+            if (Character.isLetterOrDigit(cp)) sb.appendCodePoint(VeilEngine.fold(cp));
+            else if (cp == '\n' || cp == '\r') sb.append((char) cp);
+        });
+        return sb.toString();
+    }
+
+    private static boolean mayOccur(Needle n, String foldedText) {
+        return n.folded == null || foldedText.contains(n.folded);
     }
 
     public boolean isEmpty() {
@@ -104,7 +128,9 @@ public final class ResidueFinder {
         while (m.find()) {
             var decoded = decodeBase64(m.group());
             if (decoded == null) continue;
+            var foldedDecoded = folded(decoded);
             for (var n : needles) {
+                if (!mayOccur(n, foldedDecoded)) continue;
                 if (n.loose != null ? n.loose.matcher(decoded).find() : n.exact.matcher(decoded).find()) {
                     hits.add(new Hit(n.term, n.text, Form.BASE64, TextCodec.lineOf(text, m.start()),
                             TextCodec.snippet(text, m.start(), m.end())));
@@ -156,7 +182,9 @@ public final class ResidueFinder {
     }
 
     private void plain(String text, List<Hit> hits, Form forced) {
+        var foldedText = folded(text);
         for (var n : needles) {
+            if (!mayOccur(n, foldedText)) continue;
             Matcher m = n.exact.matcher(text);
             var exactStarts = new HashSet<Integer>();
             while (m.find()) {

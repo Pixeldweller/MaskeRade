@@ -33,6 +33,60 @@ class CollisionAndResidueTest {
         assertFalse(Collisions.occursIn("Seewald", text));
     }
 
+    /**
+     * A long veil list used to run the word lists dry: every further term got the same placeholder "Veiled", and
+     * several terms sharing one placeholder cannot be unveiled.
+     */
+    @Test
+    void generatorNeverRunsOutOfPlaceholders() {
+        var gen = new PlaceholderGenerator("seed-1");
+        for (var kind : List.of(TermKind.OTHER, TermKind.PERSON, TermKind.COMPANY, TermKind.USERNAME, TermKind.HOST)) {
+            var used = new java.util.HashSet<String>();
+            var words = new java.util.HashSet<String>();
+            for (int i = 0; i < 600; i++) {
+                var tag = letters(i);
+                var real = kind == TermKind.COMPANY ? "Firma" + tag + " Logistik" : kind == TermKind.HOST ? "srv" + tag + ".acme.lan" : "Wort" + tag;
+                // as strict as the tool window: not used yet, no word a proper prefix of a used word or vice versa
+                java.util.function.Predicate<String> taken = p -> used.contains(p.toLowerCase())
+                        || com.pixeldweller.maskerade.util.Words.letterParts(p).stream().map(String::toLowerCase)
+                        .anyMatch(w -> words.stream().anyMatch(o -> !o.equals(w) && (o.startsWith(w) || w.startsWith(o))));
+                var p = gen.suggest(kind, real, taken);
+                assertFalse(taken.test(p), kind + ": no free placeholder for " + real + " after " + i + " terms, got " + p);
+                assertNotEquals("Veiled", p);
+                used.add(p.toLowerCase());
+                if (kind != TermKind.HOST) {
+                    for (var w : com.pixeldweller.maskerade.util.Words.letterParts(p)) words.add(w.toLowerCase());
+                }
+            }
+        }
+    }
+
+    @Test
+    void madeUpPlaceholdersKeepTheShape() {
+        var gen = new PlaceholderGenerator("seed-1");
+        // everything from the lists is taken: the made-up words show
+        var p = gen.suggest(TermKind.OTHER, "Zwischenlager", s -> !s.matches("[A-Z][a-z]+") || isListWord(s));
+        assertTrue(p.matches("[A-Z][a-z]{3,}"), p);
+        assertEquals(p, new PlaceholderGenerator("seed-1").suggest(TermKind.OTHER, "Zwischenlager", s -> !s.matches("[A-Z][a-z]+") || isListWord(s)));
+        var person = gen.suggest(TermKind.PERSON, "Jorinde Wessling", s -> isListWord(s.split(" ")[1]));
+        assertEquals(2, person.split(" ").length, person);
+        var company = gen.suggest(TermKind.COMPANY, "Falkenrath Logistik", s -> isListWord(s.split(" ")[0]));
+        assertEquals(2, company.split(" ").length, company);
+    }
+
+    private static String letters(int i) {
+        var sb = new StringBuilder();
+        do {
+            sb.append((char) ('a' + i % 26));
+            i /= 26;
+        } while (i > 0);
+        return sb.toString();
+    }
+
+    private static boolean isListWord(String w) {
+        return PlaceholderGenerator.builtInWords().contains(w);
+    }
+
     @Test
     void generatorAvoidsTakenPlaceholdersAndIsDeterministic() {
         var gen = new PlaceholderGenerator("seed-1");

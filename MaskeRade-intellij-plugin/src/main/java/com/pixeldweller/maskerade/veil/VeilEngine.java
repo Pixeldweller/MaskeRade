@@ -6,6 +6,7 @@ import com.pixeldweller.maskerade.util.Words;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
@@ -198,6 +199,16 @@ public final class VeilEngine {
             return (part ? 0 : 1_000_000) + realWords.size() * 1000 + String.join("", realWords).length();
         }
 
+        /**
+         * The first character a match of this rule consumes (the boundaries before it are zero-width), folded the
+         * way case-insensitive matching compares characters — two rules can only match at the same position when
+         * this is the same.
+         */
+        int firstChar(Direction d) {
+            var src = literal ? sourceLiteral(d) : source(d).getFirst();
+            return fold(src.codePointAt(0));
+        }
+
         /** Alternative of the combined pattern; non-capturing only. */
         String regex(Direction d) {
             if (literal) {
@@ -240,6 +251,11 @@ public final class VeilEngine {
         }
     }
 
+    /** How case-insensitive (Unicode) matching compares single characters. */
+    static int fold(int codePoint) {
+        return Character.toLowerCase(Character.toUpperCase(codePoint));
+    }
+
     // ── Replacer: one combined pattern per direction ───────────────────────────
 
     private static final class Replacer {
@@ -248,20 +264,44 @@ public final class VeilEngine {
         private final List<Pattern> details;
         private final Pattern combined;
 
+        /**
+         * One pattern for all rules, grouped by the first character: {@code (?=[fk…])(?:(?=f)(?:rules on f…)|(?=k)(?:…))}.
+         * Without the groups every position of the text tried every rule — with hundreds of terms, large files took
+         * minutes. At a given position only one group can match, so the priority between rules (literals first, longer
+         * first) is kept inside each group and the result is the same.
+         */
         Replacer(List<Rule> rules, Direction direction) {
             this.direction = direction;
-            this.ordered = rules.stream().sorted(Comparator.comparingInt(Rule::priority).reversed()).toList();
+            var groups = new LinkedHashMap<Integer, List<Rule>>();
+            rules.stream().sorted(Comparator.comparingInt(Rule::priority).reversed())
+                    .forEach(r -> groups.computeIfAbsent(r.firstChar(direction), k -> new ArrayList<>()).add(r));
+            // capturing group i of the pattern belongs to ordered.get(i - 1)
+            this.ordered = groups.values().stream().flatMap(List::stream).toList();
             this.details = ordered.stream().map(r -> r.literal ? null : r.detail(direction)).toList();
             if (ordered.isEmpty()) {
                 combined = null;
             } else {
+                var all = new StringBuilder();
                 var sb = new StringBuilder();
-                for (var r : ordered) {
+                for (var e : groups.entrySet()) {
+                    var c = charClassEntry(e.getKey());
+                    all.append(c);
                     if (!sb.isEmpty()) sb.append('|');
-                    sb.append('(').append(r.regex(direction)).append(')');
+                    sb.append("(?=(?iu:[").append(c).append("]))(?:");
+                    boolean first = true;
+                    for (var r : e.getValue()) {
+                        if (!first) sb.append('|');
+                        sb.append('(').append(r.regex(direction)).append(')');
+                        first = false;
+                    }
+                    sb.append(')');
                 }
-                combined = Pattern.compile(sb.toString());
+                combined = Pattern.compile("(?=(?iu:[" + all + "]))(?:" + sb + ")");
             }
+        }
+
+        private static String charClassEntry(int codePoint) {
+            return "\\x{" + Integer.toHexString(codePoint) + "}";
         }
 
         String apply(String text, Consumer<Replacement> listener) {

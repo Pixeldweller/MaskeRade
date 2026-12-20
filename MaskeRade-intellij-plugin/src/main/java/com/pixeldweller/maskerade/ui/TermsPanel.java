@@ -3,6 +3,7 @@ package com.pixeldweller.maskerade.ui;
 import com.intellij.icons.AllIcons;
 import com.intellij.notification.NotificationType;
 import com.intellij.openapi.Disposable;
+import com.intellij.openapi.actionSystem.CommonShortcuts;
 import com.intellij.openapi.fileChooser.FileChooser;
 import com.intellij.openapi.fileChooser.FileChooserDescriptorFactory;
 import com.intellij.openapi.fileChooser.FileChooserFactory;
@@ -13,8 +14,10 @@ import com.intellij.openapi.project.DumbAwareAction;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.ComboBox;
 import com.intellij.openapi.ui.Messages;
+import com.intellij.ui.DocumentAdapter;
 import com.intellij.ui.OnePixelSplitter;
 import com.intellij.ui.ScrollPaneFactory;
+import com.intellij.ui.SearchTextField;
 import com.intellij.ui.ToolbarDecorator;
 import com.intellij.ui.components.JBLabel;
 import com.intellij.ui.components.JBTextArea;
@@ -31,11 +34,14 @@ import com.pixeldweller.maskerade.veil.ProxyListFormat;
 import com.pixeldweller.maskerade.veil.Spellings;
 import com.pixeldweller.maskerade.veil.TermValidator;
 import com.pixeldweller.maskerade.veil.VeilEngine;
+import com.pixeldweller.maskerade.util.Search;
 import com.pixeldweller.maskerade.util.Words;
 import org.jetbrains.annotations.NotNull;
 
 import javax.swing.*;
+import javax.swing.event.DocumentEvent;
 import javax.swing.table.AbstractTableModel;
+import javax.swing.table.TableRowSorter;
 import java.awt.*;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -56,11 +62,28 @@ public final class TermsPanel extends JPanel implements Disposable {
     private final JBTable table = new JBTable(model);
     private final JBTextArea preview = new JBTextArea();
     private final JBLabel status = new JBLabel();
+    private final TableRowSorter<TermTableModel> sorter;
+    private final SearchTextField search = new SearchTextField(false);
 
     public TermsPanel(Project project) {
         super(new BorderLayout());
         this.project = project;
         terms.addAll(TermStore.getInstance().terms(project));
+
+        // only now: a sorter remembers the row count it was created with, and editing a row beyond it throws
+        // "Invalid range" (the list was filled without a model event)
+        sorter = new TableRowSorter<>(model);
+        // an edited row stays where it is, even if it no longer matches the search or the sort order
+        sorter.setSortsOnUpdates(false);
+        table.setRowSorter(sorter);
+        search.getTextEditor().getEmptyText().setText("Search term, placeholder, kind or note (Ctrl+F)");
+        search.addDocumentListener(new DocumentAdapter() {
+            @Override
+            protected void textChanged(@NotNull DocumentEvent e) {
+                applySearch();
+            }
+        });
+        DumbAwareAction.create(e -> search.requestFocusInWindow()).registerCustomShortcutSet(CommonShortcuts.getFind(), this);
 
         table.getColumnModel().getColumn(0).setMaxWidth(JBUI.scale(50));
         table.getColumnModel().getColumn(3).setCellEditor(new DefaultCellEditor(new ComboBox<>(TermKind.values())));
@@ -80,7 +103,11 @@ public final class TermsPanel extends JPanel implements Disposable {
         preview.setEditable(false);
         preview.setFont(JBUI.Fonts.create(Font.MONOSPACED, 12));
         var splitter = new OnePixelSplitter(true, 0.65f);
-        splitter.setFirstComponent(decorator.createPanel());
+        var top = new JPanel(new BorderLayout());
+        search.setBorder(JBUI.Borders.empty(2, 2, 4, 2));
+        top.add(search, BorderLayout.NORTH);
+        top.add(decorator.createPanel(), BorderLayout.CENTER);
+        splitter.setFirstComponent(top);
         splitter.setSecondComponent(ScrollPaneFactory.createScrollPane(preview));
         add(splitter, BorderLayout.CENTER);
         status.setBorder(JBUI.Borders.empty(4, 8));
@@ -103,18 +130,42 @@ public final class TermsPanel extends JPanel implements Disposable {
     }
 
     private void addTerm() {
+        // the new, empty row would not match the search
+        if (!search.getText().isEmpty()) search.setText("");
         terms.add(new Term("", "", TermKind.OTHER));
         model.fireTableRowsInserted(terms.size() - 1, terms.size() - 1);
-        int row = terms.size() - 1;
-        table.setRowSelectionInterval(row, row);
-        table.editCellAt(row, 1);
+        int view = table.convertRowIndexToView(terms.size() - 1);
+        if (view < 0) return;
+        table.setRowSelectionInterval(view, view);
+        table.scrollRectToVisible(table.getCellRect(view, 1, true));
+        table.editCellAt(view, 1);
     }
 
     private void removeSelected() {
+        // the edited row may be among the removed ones — and after removing, its index means another term
+        if (table.isEditing()) table.getCellEditor().cancelCellEditing();
         var rows = selectedRows();
-        for (int i = rows.size() - 1; i >= 0; i--) terms.remove((int) rows.get(i));
+        // model indices in descending order: with sorting or a search they come in any order
+        rows.sort(java.util.Comparator.reverseOrder());
+        for (int row : rows) terms.remove(row);
         model.fireTableDataChanged();
         save();
+    }
+
+    // ── search ──────────────────────────────────────────────────────────────────
+
+    private void applySearch() {
+        // keep what is being typed in a cell: the row may be filtered out
+        if (table.isEditing()) table.getCellEditor().stopCellEditing();
+        var query = search.getText().trim();
+        sorter.setRowFilter(query.isEmpty() ? null : new RowFilter<TermTableModel, Integer>() {
+            @Override
+            public boolean include(Entry<? extends TermTableModel, ? extends Integer> entry) {
+                var t = terms.get(entry.getIdentifier());
+                return Search.matches(query, t.real, t.placeholder, t.kind.name(), t.note);
+            }
+        });
+        updatePreview();
     }
 
     private List<Integer> selectedRows() {
@@ -146,7 +197,8 @@ public final class TermsPanel extends JPanel implements Disposable {
         preview.setText(sb.toString());
         preview.setCaretPosition(0);
         long active = terms.stream().filter(t -> t.active).count();
-        status.setText(terms.size() + " terms, " + active + " active — stored outside the project (IDE config folder)");
+        var shown = sorter.getRowFilter() == null ? "" : ", " + table.getRowCount() + " found";
+        status.setText(terms.size() + " terms, " + active + " active" + shown + " — stored outside the project (IDE config folder)");
     }
 
     // ── placeholders ────────────────────────────────────────────────────────────

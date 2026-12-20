@@ -176,7 +176,9 @@ Deterministic and offline — no model, no network inside the plugin.
 
 ## UI
 
-- Tool window **MaskeRade** (right) with the tabs **Terms**, **Scanner**, **Mirror**.
+- Tool window **MaskeRade** (right) with the tabs **Terms**, **Scanner**, **Mirror**. The veil list has a search field
+  (term, placeholder, kind, note — case and separators ignored, Ctrl+F) and sortable columns; Ctrl+A selects the
+  terms found, e.g. all with a placeholder to replace, then *Suggest Placeholder*.
 - **Tools → MaskeRade** and *Find Action*: edit veil list, scan, veil file (preview), create mirror, open in terminal / explorer,
   unveil, files missing in the mirror, compare folders → patch, refresh baseline, delete mirror.
 - **Settings → Tools → MaskeRade**: mirror folder, exclusion globs (`!glob` takes a path back in, even one the
