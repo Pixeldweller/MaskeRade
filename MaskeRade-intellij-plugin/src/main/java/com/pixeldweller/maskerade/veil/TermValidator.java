@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Predicate;
 
 /** Checks single terms and the list as a whole before anything is veiled. */
 public final class TermValidator {
@@ -86,9 +87,34 @@ public final class TermValidator {
         return sb.toString();
     }
 
+    /**
+     * One problem of the veil list, with the term it is fixed at.
+     *
+     * @param newPlaceholderHelps whether another placeholder for {@code term} solves it (not for an empty or
+     *                            duplicate term, nor for a term that is an everyday word itself)
+     */
+    public record Issue(Term term, String message, boolean newPlaceholderHelps) {}
+
+    /** Everything {@link #problemsOf}, {@link #listProblems} and {@link #everydayWordProblems} report, per term. */
+    public static List<Issue> issues(List<Term> terms, Predicate<String> commonWord) {
+        var out = new ArrayList<Issue>();
+        for (var t : terms) {
+            if (!t.active) continue;
+            for (var p : problemsOf(t)) out.add(new Issue(t, p, !p.equals("term is empty")));
+        }
+        out.addAll(listIssues(terms));
+        out.addAll(everydayWordIssues(terms, commonWord));
+        return out;
+    }
+
     /** Problems between terms: duplicates, chains, prefixes. */
     public static List<String> listProblems(List<Term> terms) {
-        var problems = new ArrayList<String>();
+        return listIssues(terms).stream().map(Issue::message).distinct().toList();
+    }
+
+    /** Each problem is fixed at the later term of a pair (the earlier one stays as it is). */
+    static List<Issue> listIssues(List<Term> terms) {
+        var problems = new ArrayList<Issue>();
         var active = terms.stream().filter(t -> t.active && problemsOf(t).isEmpty()).toList();
         Map<String, Term> byReal = new HashMap<>();
         Map<String, Term> byPlaceholder = new HashMap<>();
@@ -96,33 +122,38 @@ public final class TermValidator {
             var realKey = t.key();
             var placeholderKey = placeholderKey(t);
             var other = byReal.putIfAbsent(realKey, t);
-            if (other != null) problems.add("\"" + t.real + "\" is in the list twice");
+            if (other != null) problems.add(new Issue(t, "\"" + t.real + "\" is in the list twice", false));
             var sameP = byPlaceholder.putIfAbsent(placeholderKey, t);
             if (sameP != null) {
-                problems.add("\"" + t.real + "\" and \"" + sameP.real + "\" share the placeholder \"" + t.placeholder + "\"");
+                problems.add(new Issue(t, "\"" + t.real + "\" and \"" + sameP.real + "\" share the placeholder \""
+                        + t.placeholder + "\"", true));
             }
         }
         for (var t : active) {
             var asReal = byReal.get(placeholderKey(t));
             if (asReal != null) {
-                problems.add("placeholder \"" + t.placeholder + "\" of \"" + t.real + "\" is itself a term (\"" + asReal.real
-                        + "\") — unveiling would chain");
+                problems.add(new Issue(t, "placeholder \"" + t.placeholder + "\" of \"" + t.real + "\" is itself a term (\""
+                        + asReal.real + "\") — unveiling would chain", true));
             }
         }
         // a placeholder word that is a prefix of another placeholder word makes mistakes hard to spot
-        var placeholderWords = new ArrayList<String[]>();
+        record Word(String word, Term term) {}
+        var placeholderWords = new ArrayList<Word>();
         for (var t : active) {
             if (t.isLiteral()) continue;
-            for (var w : t.placeholderWords()) placeholderWords.add(new String[]{w.toLowerCase(Locale.ROOT), t.real});
+            for (var w : t.placeholderWords()) placeholderWords.add(new Word(w.toLowerCase(Locale.ROOT), t));
         }
+        var seen = new java.util.HashSet<String>();
         for (var a : placeholderWords) {
             for (var b : placeholderWords) {
-                if (!a[0].equals(b[0]) && b[0].startsWith(a[0])) {
-                    problems.add("placeholder word \"" + a[0] + "\" (" + a[1] + ") is a prefix of \"" + b[0] + "\" (" + b[1] + ")");
+                if (!a.word.equals(b.word) && b.word.startsWith(a.word)) {
+                    var message = "placeholder word \"" + a.word + "\" (" + a.term.real + ") is a prefix of \"" + b.word
+                            + "\" (" + b.term.real + ")";
+                    if (seen.add(message)) problems.add(new Issue(b.term, message, true));
                 }
             }
         }
-        return problems.stream().distinct().toList();
+        return problems;
     }
 
     /**
@@ -130,23 +161,35 @@ public final class TermValidator {
      * harmful: an everyday term is replaced in every comment and text, and an everyday placeholder almost surely
      * occurs in the original already (collision), so those files stay out of the mirror.
      */
-    public static List<String> everydayWordProblems(List<Term> terms, java.util.function.Predicate<String> commonWord) {
-        var problems = new ArrayList<String>();
+    public static List<String> everydayWordProblems(List<Term> terms, Predicate<String> commonWord) {
+        return everydayWordIssues(terms, commonWord).stream().map(Issue::message).toList();
+    }
+
+    static List<Issue> everydayWordIssues(List<Term> terms, Predicate<String> commonWord) {
+        var problems = new ArrayList<Issue>();
         for (var t : terms) {
             if (!t.active || !problemsOf(t).isEmpty() || t.kind == TermKind.SECRET) continue;
-            var real = Words.letterParts(t.real);
-            var placeholder = Words.letterParts(t.placeholder);
-            if (!real.isEmpty() && real.stream().allMatch(commonWord)) {
-                problems.add("\"" + t.real + "\" is an everyday word / code token: it is replaced everywhere, in every comment "
-                        + "and text as well");
+            if (onlyEverydayWords(t.real, commonWord)) {
+                problems.add(new Issue(t, "\"" + t.real + "\" is an everyday word / code token: it is replaced everywhere, "
+                        + "in every comment and text as well", false));
             }
-            if (!placeholder.isEmpty() && placeholder.stream().allMatch(commonWord)) {
-                problems.add("placeholder \"" + t.placeholder + "\" (of \"" + t.real + "\") is an everyday word / code token: "
-                        + "it almost surely occurs in the original already — every such file is left out of the mirror "
-                        + "(collision). Choose a made-up placeholder (\"Suggest Placeholder\")");
+            if (onlyEverydayWords(t.placeholder, commonWord)) {
+                problems.add(new Issue(t, "placeholder \"" + t.placeholder + "\" (of \"" + t.real + "\") is an everyday word / "
+                        + "code token: it almost surely occurs in the original already — every such file is left out of the "
+                        + "mirror (collision). Choose a made-up placeholder (\"Suggest Placeholder\")", true));
             }
         }
         return problems;
+    }
+
+    /**
+     * Only everyday words — and no digits: "item29198.example" consists of the everyday words "item" and "example",
+     * but with its number it hardly ever occurs anywhere.
+     */
+    public static boolean onlyEverydayWords(String s, Predicate<String> commonWord) {
+        if (s == null || s.chars().anyMatch(Character::isDigit)) return false;
+        var words = Words.letterParts(s);
+        return !words.isEmpty() && words.stream().allMatch(commonWord);
     }
 
     private static String placeholderKey(Term t) {

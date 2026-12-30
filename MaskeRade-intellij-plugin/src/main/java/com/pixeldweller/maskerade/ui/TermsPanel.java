@@ -26,16 +26,13 @@ import com.intellij.util.ui.JBUI;
 import com.pixeldweller.maskerade.mirror.ide.MirrorService;
 import com.pixeldweller.maskerade.model.Term;
 import com.pixeldweller.maskerade.model.TermKind;
-import com.pixeldweller.maskerade.settings.SeedStore;
 import com.pixeldweller.maskerade.settings.TermStore;
 import com.pixeldweller.maskerade.veil.Collisions;
-import com.pixeldweller.maskerade.veil.PlaceholderGenerator;
 import com.pixeldweller.maskerade.veil.ProxyListFormat;
 import com.pixeldweller.maskerade.veil.Spellings;
 import com.pixeldweller.maskerade.veil.TermValidator;
 import com.pixeldweller.maskerade.veil.VeilEngine;
 import com.pixeldweller.maskerade.util.Search;
-import com.pixeldweller.maskerade.util.Words;
 import org.jetbrains.annotations.NotNull;
 
 import javax.swing.*;
@@ -49,9 +46,7 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.function.Predicate;
 
 /** The veil list: real term → placeholder, kind, active, note; with spelling preview, import/export and collision check. */
 public final class TermsPanel extends JPanel implements Disposable {
@@ -113,11 +108,14 @@ public final class TermsPanel extends JPanel implements Disposable {
         status.setBorder(JBUI.Borders.empty(4, 8));
         add(status, BorderLayout.SOUTH);
         updatePreview();
+        // the problem dialog before creating a mirror changes the list too
+        MirrorService.getInstance(project).addTermsListener(this::reload, this);
     }
 
-    /** Called when other tabs (Scanner) changed the list. */
+    /** Called when other tabs (Scanner) or the problem dialog changed the list. */
     public void reload() {
-        if (table.isEditing()) table.getCellEditor().stopCellEditing();
+        // cancel, not stop: stopping would save this tab's older copy of the list over the changes just made
+        if (table.isEditing()) table.getCellEditor().cancelCellEditing();
         terms.clear();
         terms.addAll(TermStore.getInstance().terms(project));
         model.fireTableDataChanged();
@@ -206,51 +204,27 @@ public final class TermsPanel extends JPanel implements Disposable {
     private void suggestPlaceholders(List<Integer> rows) {
         if (rows.isEmpty()) return;
         if (table.isEditing()) table.getCellEditor().stopCellEditing();
+        var targets = rows.stream().map(terms::get).toList();
         new Task.Backgroundable(project, "MaskeRade: suggesting placeholders", true) {
-            final Map<Integer, String> suggestions = new java.util.HashMap<>();
+            Map<Term, String> suggestions = Map.of();
 
             @Override
             public void run(@NotNull ProgressIndicator indicator) {
-                var generator = new PlaceholderGenerator(SeedStore.seed(project));
-                indicator.setText("MaskeRade: reading the project for collision checks");
-                var occurrences = new ProjectTexts.Occurrences(ProjectTexts.collect(project));
-                var used = new HashSet<String>();
-                for (var t : terms) {
-                    used.add(Words.key(t.placeholder));
-                    used.add(Words.key(t.real));
-                }
-                for (int row : rows) {
-                    var t = terms.get(row);
-                    if (t.real.isBlank()) continue;
-                    Predicate<String> taken = p -> used.contains(Words.key(p)) || occurrences.contains(p)
-                            || prefixClash(p, used);
-                    var s = generator.suggest(t.kind, t.real, taken);
-                    used.add(Words.key(s));
-                    suggestions.put(row, s);
-                }
+                suggestions = PlaceholderSuggester.suggest(project, terms, targets, indicator);
             }
 
             @Override
             public void onSuccess() {
-                suggestions.forEach((row, s) -> {
-                    if (row < terms.size()) terms.get(row).placeholder = s;
-                });
+                suggestions.forEach((t, s) -> t.placeholder = s);
                 model.fireTableDataChanged();
                 save();
-            }
-        }.queue();
-    }
-
-    static boolean prefixClash(String placeholder, java.util.Set<String> usedKeys) {
-        for (var w : Words.letterParts(placeholder)) {
-            var lw = w.toLowerCase(Locale.ROOT);
-            for (var key : usedKeys) {
-                for (var other : key.split(" ")) {
-                    if (!other.isEmpty() && !other.equals(lw) && (other.startsWith(lw) || lw.startsWith(other))) return true;
+                long missing = targets.stream().filter(t -> !t.real.isBlank() && !suggestions.containsKey(t)).count();
+                if (missing > 0) {
+                    MirrorService.getInstance(project).notifyUser("No free placeholder", missing + " term(s) kept their "
+                            + "placeholder: every suggestion was taken. Enter one by hand.", NotificationType.WARNING);
                 }
             }
-        }
-        return false;
+        }.queue();
     }
 
     // ── collisions ──────────────────────────────────────────────────────────────

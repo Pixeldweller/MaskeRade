@@ -4,7 +4,7 @@ plugins {
 }
 
 group = "com.pixeldweller"
-version = "0.5"
+version = "0.5.1"
 
 repositories {
     // JUnit 4 is needed at test runtime by the IntelliJ test class loader; it is taken from the local Maven repository
@@ -45,6 +45,11 @@ intellijPlatform {
         }
 
         changeNotes = """
+            0.5.1: Problems in the veil list before creating a mirror are shown as a table: per term keep it, give it a
+            new placeholder that does not collide, or ignore it (deactivate), also for all or the selected rows at once.
+            Placeholders with digits ("item29198.example") no longer count as everyday words; hosts and JDBC URLs get
+            proper placeholders again (their one-letter parts made every suggestion "taken"). The Terms tab no longer
+            writes its older copy of the list over terms just added by the Scanner while a cell was being edited.<br/>
             0.5: Scanner and German texts: inflected forms of everyday words and exception words are recognized
             (Lieferungen, neuen, geliefert, zugeordneten, Ergebnisse, fuer); a much larger German word list (frequent
             surnames deliberately left out); no score for capital letters in German lines, where every noun is

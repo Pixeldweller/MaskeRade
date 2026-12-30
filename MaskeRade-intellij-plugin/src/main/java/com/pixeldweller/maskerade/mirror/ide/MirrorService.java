@@ -31,6 +31,7 @@ import com.pixeldweller.maskerade.scan.CommonWords;
 import com.pixeldweller.maskerade.settings.MaskeRadeSettings;
 import com.pixeldweller.maskerade.settings.SeedStore;
 import com.pixeldweller.maskerade.settings.TermStore;
+import com.pixeldweller.maskerade.ui.TermProblemsDialog;
 import com.pixeldweller.maskerade.util.Processes;
 import com.pixeldweller.maskerade.veil.PlaceholderGenerator;
 import com.pixeldweller.maskerade.veil.ResidueFinder;
@@ -57,6 +58,7 @@ public final class MirrorService implements Disposable {
 
     private final Project project;
     private final List<Runnable> listeners = new CopyOnWriteArrayList<>();
+    private final List<Runnable> termListeners = new CopyOnWriteArrayList<>();
     private volatile MirrorReport lastReport;
     private volatile int pendingChanges = -1;
     private volatile boolean busy;
@@ -74,6 +76,17 @@ public final class MirrorService implements Disposable {
     public void addListener(Runnable listener, Disposable parent) {
         listeners.add(listener);
         Disposer.register(parent, () -> listeners.remove(listener));
+    }
+
+    /** Called (on the EDT) when the veil list was changed outside the Terms tab, e.g. by the problem dialog. */
+    public void addTermsListener(Runnable listener, Disposable parent) {
+        termListeners.add(listener);
+        Disposer.register(parent, () -> termListeners.remove(listener));
+    }
+
+    public void fireTermsChanged() {
+        ApplicationManager.getApplication().invokeLater(() -> termListeners.forEach(Runnable::run),
+                ModalityState.any(), project.getDisposed());
     }
 
     private void fireChanged() {
@@ -232,17 +245,17 @@ public final class MirrorService implements Disposable {
             Messages.showWarningDialog(project, "The veil list is empty. Add terms in the Terms tab or from the Scanner.", "MaskeRade");
             return;
         }
-        var problems = new ArrayList<String>();
-        for (var t : terms) {
-            if (t.active) TermValidator.problemsOf(t).forEach(p -> problems.add(t.real + ": " + p));
+        var issues = TermValidator.issues(terms, CommonWords.builtIn());
+        if (issues.isEmpty()) {
+            createMirrorChecked();
+        } else {
+            // a table: per term keep it, give it a new placeholder or ignore it — then the mirror is created
+            TermProblemsDialog.resolve(project, terms, issues, this::createMirrorChecked);
         }
-        problems.addAll(TermValidator.listProblems(terms));
-        problems.addAll(TermValidator.everydayWordProblems(terms, CommonWords.builtIn()));
-        if (!problems.isEmpty() && Messages.showYesNoDialog(project,
-                "The veil list has problems (invalid entries are skipped):\n\n" + String.join("\n", problems) + "\n\nCreate the mirror anyway?",
-                "MaskeRade", Messages.getWarningIcon()) != Messages.YES) {
-            return;
-        }
+    }
+
+    /** Creates the mirror once the veil list has been checked. */
+    private void createMirrorChecked() {
         if (hasMirror() && pendingChanges > 0 && Messages.showYesNoDialog(project,
                 "The model changed " + pendingChanges + " file(s) in the mirror. Rebuilding the mirror discards these changes.\n"
                         + "Unveil them first?\n\nRebuild anyway?", "MaskeRade", Messages.getWarningIcon()) != Messages.YES) {
@@ -723,5 +736,6 @@ public final class MirrorService implements Disposable {
     @Override
     public void dispose() {
         listeners.clear();
+        termListeners.clear();
     }
 }

@@ -26,11 +26,8 @@ import com.pixeldweller.maskerade.model.Term;
 import com.pixeldweller.maskerade.model.TermKind;
 import com.pixeldweller.maskerade.scan.ide.ProjectScanner;
 import com.pixeldweller.maskerade.settings.MaskeRadeSettings;
-import com.pixeldweller.maskerade.settings.SeedStore;
 import com.pixeldweller.maskerade.settings.TermStore;
-import com.pixeldweller.maskerade.util.Words;
 import com.pixeldweller.maskerade.veil.Collisions;
-import com.pixeldweller.maskerade.veil.PlaceholderGenerator;
 import org.jetbrains.annotations.NotNull;
 
 import javax.swing.*;
@@ -41,7 +38,6 @@ import java.awt.event.MouseEvent;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.function.Predicate;
 
 /** Runs the candidate scan and moves candidates into the veil list (or ignores them). */
 public final class ScannerPanel extends SimpleToolWindowPanel implements Disposable {
@@ -177,29 +173,19 @@ public final class ScannerPanel extends SimpleToolWindowPanel implements Disposa
 
             @Override
             public void run(@NotNull ProgressIndicator indicator) {
-                var generator = new PlaceholderGenerator(SeedStore.seed(project));
-                indicator.setText("MaskeRade: reading the project for collision checks");
-                var occurrences = new ProjectTexts.Occurrences(ProjectTexts.collect(project));
                 var store = TermStore.getInstance();
                 var terms = new ArrayList<>(store.terms(project));
-                var used = new HashSet<String>();
                 var keys = new HashSet<String>();
-                for (var t : terms) {
-                    used.add(Words.key(t.placeholder));
-                    used.add(Words.key(t.real));
-                    keys.add(t.key());
-                }
+                for (var t : terms) keys.add(t.key());
                 for (var c : candidates) {
                     var term = new Term(c.term(), "", c.kind());
                     if (!keys.add(term.key())) continue;
-                    Predicate<String> taken = p -> used.contains(Words.key(p)) || occurrences.contains(p)
-                            || TermsPanel.prefixClash(p, used);
-                    term.placeholder = generator.suggest(c.kind(), c.term(), taken);
                     term.note = c.secret() ? "secret — remove it from the repository" : c.contract() ? "external contract" : "";
-                    used.add(Words.key(term.placeholder));
                     terms.add(term);
                     added.add(term);
                 }
+                // a term without a free placeholder stays empty — the Terms tab and the mirror dialog show it
+                PlaceholderSuggester.suggest(project, terms, added, indicator).forEach((t, s) -> t.placeholder = s);
                 store.setTerms(project, terms);
             }
 
